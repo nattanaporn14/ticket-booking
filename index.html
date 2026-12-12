@@ -1,0 +1,2294 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SiamVoyage Travel & Receipt System - ระบบจองตั๋ว ชำระเงิน และออกใบเสร็จรับเงิน</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Prompt, Sarabun & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Prompt', 'Inter', 'sans-serif'],
+                        serifThai: ['Sarabun', 'Prompt', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Prompt', 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Official Paid Stamp Style */
+        .paid-stamp {
+            border: 3px double #059669;
+            color: #059669;
+            transform: rotate(-8deg);
+            letter-spacing: 0.08em;
+        }
+
+        /* Interactive 3D Debit Card Metallic Shine */
+        .debit-card-bg {
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 52%, #0f172a 100%);
+            position: relative;
+            overflow: hidden;
+        }
+        .debit-card-bg::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle at 30% 30%, rgba(251, 191, 36, 0.18), transparent 55%);
+            pointer-events: none;
+        }
+
+        /* Print Media Query: Print ONLY the Official Receipt */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #receipt-modal, #receipt-modal * {
+                visibility: visible;
+            }
+            #receipt-modal {
+                position: absolute !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                min-height: auto !important;
+                background: white !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                display: block !important;
+                overflow: visible !important;
+            }
+            #receipt-paper {
+                box-shadow: none !important;
+                border: none !important;
+                max-width: 100% !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 10mm !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-blue-900 selection:text-amber-300">
+
+    <!-- Toast Notification Container (Replaces alert()) -->
+    <div id="toast-container" class="fixed top-5 right-5 z-[120] flex flex-col gap-2 pointer-events-none no-print"></div>
+
+    <!-- Top Navigation Bar -->
+    <nav class="sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-amber-500/20 shadow-md no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <!-- Brand Logo -->
+                <div class="flex items-center gap-3 cursor-pointer" onclick="resetFilters()">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 via-amber-400 to-yellow-300 flex items-center justify-center text-slate-950 shadow-md shadow-amber-500/20">
+                        <i data-lucide="plane-takeoff" class="w-5 h-5 stroke-[2.2]"></i>
+                    </div>
+                    <div>
+                        <span class="text-xl font-bold bg-gradient-to-r from-white via-amber-100 to-amber-300 bg-clip-text text-transparent">SiamVoyage</span>
+                        <span class="hidden sm:block text-[11px] text-amber-300/80 -mt-1">Travel & Official Receipt System</span>
+                    </div>
+                </div>
+
+                <!-- Right Navigation Actions -->
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <button onclick="openGoogleSheetsModal()" class="inline-flex items-center gap-2 px-3 sm:px-3.5 py-2 rounded-xl bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 font-medium text-xs sm:text-sm transition-all border border-emerald-500/30">
+                        <i data-lucide="sheet" class="w-4 h-4 text-emerald-400"></i>
+                        <span class="hidden md:inline">Google Sheets</span>
+                        <span id="gs-status-dot" class="w-2 h-2 rounded-full bg-amber-400" title="พร้อมเชื่อมต่อ"></span>
+                    </button>
+
+                    <button onclick="openMyReceiptsModal()" class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs sm:text-sm transition-all shadow-sm">
+                        <i data-lucide="receipt" class="w-4 h-4"></i>
+                        <span>ประวัติการจอง & ใบเสร็จ</span>
+                        <span id="receipt-count-badge" class="inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold leading-none text-amber-300 bg-slate-950 rounded-full">0</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero & Search Section -->
+    <header class="relative bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900 text-white overflow-hidden no-print border-b border-amber-500/20">
+        <div class="absolute inset-0 opacity-25 pointer-events-none">
+            <div class="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-amber-500/30 blur-3xl"></div>
+            <div class="absolute bottom-0 left-10 w-80 h-80 rounded-full bg-blue-500/40 blur-3xl"></div>
+        </div>
+
+        <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
+            <div class="max-w-3xl">
+                <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-200 text-xs sm:text-sm mb-3">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+                    <span>55 จุดหมายปลายทางพร้อมภาพสถานที่จริง • ชำระเงินสมจริง 3 ช่องทาง • เชื่อมต่อ Google Sheets</span>
+                </div>
+                <h1 class="text-2xl sm:text-4xl font-bold tracking-tight leading-tight mb-2">
+                    จองตั๋วท่องเที่ยวทั่วเอเชีย <br class="hidden sm:inline">ชำระเงินและออกใบเสร็จรับเงินทันที
+                </h1>
+                <p class="text-slate-300 text-sm sm:text-base mb-6 max-w-2xl">
+                    ครบทุกเส้นทางยอดนิยม: จีน 10 เมือง, ทะเลไทย 5 แห่ง, ภาคเหนือไทย 10 จังหวัด, ฮ่องกง 10 ย่าน, เกาหลีใต้ 10 เมือง และญี่ปุ่น 10 เมือง พร้อมระบบส่งข้อมูลเข้า Google Sheets อัตโนมัติ
+                </p>
+            </div>
+
+            <!-- Search & Sort Box -->
+            <div class="bg-white rounded-2xl p-3 sm:p-4 shadow-2xl shadow-slate-950/50 max-w-4xl border border-amber-200/40">
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <div class="relative flex-1">
+                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                            <i data-lucide="search" class="w-5 h-5"></i>
+                        </div>
+                        <input type="text" id="search-input" oninput="handleSearch()" 
+                            placeholder="ค้นหาชื่อเมือง, จังหวัด, ย่าน หรือไฮไลท์ (เช่น กำแพงเมืองจีน, ภูเก็ต, ดอยสุเทพ, โตเกียว, เกาะนามิ)..." 
+                            class="w-full pl-11 pr-10 py-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-900 focus:bg-white transition-all text-sm sm:text-base">
+                        <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600">
+                            <i data-lucide="x-circle" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                    <div>
+                        <select id="sort-select" onchange="renderDestinations()" class="w-full sm:w-auto px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-900">
+                            <option value="default">เรียงตามแนะนำ</option>
+                            <option value="price-asc">ราคา: ต่ำไปสูง</option>
+                            <option value="price-desc">ราคา: สูงไปต่ำ</option>
+                            <option value="name">ชื่อเมือง (ก-ฮ)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Category Filter Tabs -->
+    <section class="sticky top-16 z-30 bg-white/95 backdrop-blur border-b border-slate-200 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+            <div id="category-tabs" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+                <!-- Category buttons injected via JS -->
+            </div>
+        </div>
+    </section>
+
+    <!-- Main Destination Grid -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 no-print">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-6">
+            <div>
+                <h2 id="section-title" class="text-xl sm:text-2xl font-bold text-slate-900">จุดหมายปลายทางทั้งหมด</h2>
+                <p id="section-subtitle" class="text-sm text-slate-500">แสดงทั้งหมด 55 จุดหมายปลายทาง</p>
+            </div>
+            <div class="text-xs text-slate-600 bg-white px-3.5 py-2 rounded-xl border border-slate-200 flex items-center gap-1.5 shadow-sm">
+                <i data-lucide="shield-check" class="w-4 h-4 text-amber-500"></i>
+                <span>ราคาเริ่มต้นต่อเที่ยว (คำนวณ VAT 7% และออกใบกำกับภาษีในขั้นตอนชำระเงิน)</span>
+            </div>
+        </div>
+
+        <div id="destinations-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <!-- Destination Cards with Real Photos injected via JS -->
+        </div>
+
+        <!-- Empty Search State -->
+        <div id="empty-state" class="hidden text-center py-16 bg-white rounded-3xl border border-slate-200/80 shadow-sm">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400">
+                <i data-lucide="map-pin-off" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-lg font-semibold text-slate-800 mb-1">ไม่พบจุดหมายปลายทางที่คุณค้นหา</h3>
+            <p class="text-sm text-slate-500 mb-4">ลองเปลี่ยนคำค้นหา หรือกดดูจุดหมายปลายทางทั้งหมด</p>
+            <button onclick="resetFilters()" class="px-5 py-2.5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-sm font-medium transition-colors">
+                แสดงจุดหมายทั้งหมด
+            </button>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-slate-950 text-slate-400 border-t border-slate-800 mt-12 no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row justify-between items-center gap-4 text-sm">
+            <div class="flex items-center gap-2.5">
+                <div class="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center">
+                    <i data-lucide="plane-takeoff" class="w-4 h-4"></i>
+                </div>
+                <span class="font-semibold text-white">บริษัท สยามวอยเอจ ทราเวล จำกัด (SiamVoyage Travel Co., Ltd.)</span>
+            </div>
+            <div class="text-xs text-slate-400">ระบบจองตั๋วท่องเที่ยว ชำระเงินออนไลน์ ออกใบเสร็จรับเงิน และส่งข้อมูล Google Sheets</div>
+        </div>
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1: BOOKING & REALISTIC 3-CHANNEL PAYMENT GATEWAY MODAL          -->
+    <!-- ===================================================================== -->
+    <div id="booking-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-3xl max-w-3xl w-full overflow-hidden shadow-2xl transform transition-all my-6 border border-slate-200">
+            
+            <!-- Modal Header with Destination Photo -->
+            <div class="relative h-44 sm:h-48 text-white overflow-hidden bg-slate-900">
+                <img id="modal-dest-img" src="" alt="" class="w-full h-full object-cover opacity-70">
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/50 to-transparent"></div>
+                <button onclick="closeBookingModal()" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center transition-colors backdrop-blur-sm">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+                <div class="absolute bottom-4 left-6 right-6">
+                    <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300 mb-1">
+                        <span id="modal-category-badge">หมวดหมู่</span>
+                        <span>•</span>
+                        <span id="modal-code-badge">CODE</span>
+                    </div>
+                    <h3 id="modal-dest-name" class="text-2xl sm:text-3xl font-bold drop-shadow">ชื่อจุดหมายปลายทาง</h3>
+                    <p id="modal-dest-desc" class="text-xs sm:text-sm text-slate-200 mt-0.5 line-clamp-1">รายละเอียด</p>
+                </div>
+            </div>
+
+            <!-- STEP A: BOOKING & REALISTIC PAYMENT FORM -->
+            <form id="booking-payment-form" onsubmit="handlePaymentSubmit(event)" class="p-6 space-y-6 max-h-[76vh] overflow-y-auto">
+                
+                <!-- Section 1: รายละเอียดการเดินทาง -->
+                <div>
+                    <h4 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-blue-950 text-amber-400 text-xs flex items-center justify-center font-bold">1</span>
+                        รายละเอียดการเดินทางและผู้โดยสาร
+                    </h4>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">รูปแบบการเดินทาง</label>
+                            <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="tripType" value="roundtrip" checked onchange="calculateDetailedPrice()" class="peer sr-only">
+                                    <div class="text-center py-2 px-3 rounded-lg text-sm font-medium text-slate-600 peer-checked:bg-blue-950 peer-checked:text-amber-300 peer-checked:shadow-sm transition-all">
+                                        ไป-กลับ
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="tripType" value="oneway" onchange="calculateDetailedPrice()" class="peer sr-only">
+                                    <div class="text-center py-2 px-3 rounded-lg text-sm font-medium text-slate-600 peer-checked:bg-blue-950 peer-checked:text-amber-300 peer-checked:shadow-sm transition-all">
+                                        เที่ยวเดียว
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">จุดเริ่มต้นเดินทาง</label>
+                            <select id="origin-select" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-900">
+                                <option value="กรุงเทพฯ (BKK / DMK)">กรุงเทพฯ (BKK / DMK)</option>
+                                <option value="เชียงใหม่ (CNX)">เชียงใหม่ (CNX)</option>
+                                <option value="ภูเก็ต (HKT)">ภูเก็ต (HKT)</option>
+                                <option value="ขอนแก่น (KKC)">ขอนแก่น (KKC)</option>
+                                <option value="หาดใหญ่ (HDY)">หาดใหญ่ (HDY)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">วันที่ออกเดินทาง <span class="text-rose-500">*</span></label>
+                            <input type="date" id="depart-date" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-900">
+                        </div>
+                        <div id="return-date-wrapper">
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">วันที่เดินทางกลับ <span class="text-rose-500">*</span></label>
+                            <input type="date" id="return-date" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-900">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">ผู้ใหญ่ (12+ ปี)</label>
+                            <div class="flex items-center border border-slate-200 rounded-xl overflow-hidden bg-white">
+                                <button type="button" onclick="adjustPassenger('adult', -1)" class="w-10 h-10 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold">-</button>
+                                <input type="number" id="adult-count" value="1" min="1" max="9" readonly class="w-full text-center text-sm font-semibold text-slate-800 focus:outline-none">
+                                <button type="button" onclick="adjustPassenger('adult', 1)" class="w-10 h-10 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold">+</button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">เด็ก (2-11 ปี) <span class="text-emerald-600 text-[11px]">ลด 25%</span></label>
+                            <div class="flex items-center border border-slate-200 rounded-xl overflow-hidden bg-white">
+                                <button type="button" onclick="adjustPassenger('child', -1)" class="w-10 h-10 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold">-</button>
+                                <input type="number" id="child-count" value="0" min="0" max="9" readonly class="w-full text-center text-sm font-semibold text-slate-800 focus:outline-none">
+                                <button type="button" onclick="adjustPassenger('child', 1)" class="w-10 h-10 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold">+</button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">ชั้นที่นั่ง</label>
+                            <select id="cabin-class" onchange="calculateDetailedPrice()" class="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-900">
+                                <option value="Economy">Economy (ชั้นประหยัด)</option>
+                                <option value="Business">Business (ชั้นธุรกิจ x1.8)</option>
+                                <option value="First Class">First Class (ชั้นหนึ่ง x2.6)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: ข้อมูลผู้จอง / ผู้รับใบเสร็จรับเงิน -->
+                <div class="border-t border-slate-200 pt-5">
+                    <h4 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-full bg-blue-950 text-amber-400 text-xs flex items-center justify-center font-bold">2</span>
+                        ข้อมูลผู้จองและออกใบเสร็จรับเงิน / ใบกำกับภาษี
+                    </h4>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-3">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">ชื่อ-นามสกุล / บริษัท <span class="text-rose-500">*</span></label>
+                            <input type="text" id="payer-name" required placeholder="เช่น นายธนากร วงศ์สุวรรณ" oninput="syncCardHolderPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-900">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">เบอร์โทรศัพท์ <span class="text-rose-500">*</span></label>
+                            <input type="tel" id="payer-phone" required placeholder="เช่น 089-456-7890" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-900">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">อีเมลรับใบเสร็จ <span class="text-rose-500">*</span></label>
+                            <input type="email" id="payer-email" required placeholder="thanakorn@example.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-900">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-slate-600 mb-1">ที่อยู่สำหรับออกใบเสร็จรับเงิน</label>
+                            <input type="text" id="payer-address" placeholder="เช่น 88/9 ถนนสาทรใต้ แขวงยานนาวา เขตสาทร กรุงเทพฯ 10120" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-900">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">เลขผู้เสียภาษี / บัตรประชาชน</label>
+                            <input type="text" id="payer-taxid" maxlength="13" placeholder="เลข 13 หลัก (ถ้ามี)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-900">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 3: ระบบชำระเงิน 3 ช่องทางแบบสมจริง (Realistic Payment Gateway) -->
+                <div class="border-t border-slate-200 pt-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-full bg-blue-950 text-amber-400 text-xs flex items-center justify-center font-bold">3</span>
+                            ช่องทางการชำระเงินแบบสมจริง (Payment Gateway)
+                        </h4>
+                        <span class="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-medium flex items-center gap-1">
+                            <i data-lucide="lock" class="w-3 h-3"></i> SSL 256-bit Secured
+                        </span>
+                    </div>
+
+                    <!-- 3 Payment Tabs -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                        <!-- Channel 1: Thai QR PromptPay -->
+                        <label class="cursor-pointer">
+                            <input type="radio" name="paymentMethod" value="QR PromptPay" checked onchange="togglePaymentMethodUI()" class="peer sr-only">
+                            <div class="p-3.5 rounded-2xl border-2 border-slate-200 peer-checked:border-blue-900 peer-checked:bg-blue-50/60 transition-all flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-[#003d6b] text-white flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="qr-code" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <div class="text-sm font-bold text-slate-900">Thai QR PromptPay</div>
+                                    <div class="text-[11px] text-slate-500">สแกนจ่ายพร้อมเพย์</div>
+                                </div>
+                            </div>
+                        </label>
+
+                        <!-- Channel 2: Debit / Credit Card -->
+                        <label class="cursor-pointer">
+                            <input type="radio" name="paymentMethod" value="บัตรเดบิต / เครดิต" onchange="togglePaymentMethodUI()" class="peer sr-only">
+                            <div class="p-3.5 rounded-2xl border-2 border-slate-200 peer-checked:border-blue-900 peer-checked:bg-blue-50/60 transition-all flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="credit-card" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <div class="text-sm font-bold text-slate-900">บัตรเดบิต / เครดิต</div>
+                                    <div class="text-[11px] text-slate-500">VISA / Mastercard / JCB</div>
+                                </div>
+                            </div>
+                        </label>
+
+                        <!-- Channel 3: Mobile Banking -->
+                        <label class="cursor-pointer">
+                            <input type="radio" name="paymentMethod" value="Mobile Banking" onchange="togglePaymentMethodUI()" class="peer sr-only">
+                            <div class="p-3.5 rounded-2xl border-2 border-slate-200 peer-checked:border-blue-900 peer-checked:bg-blue-50/60 transition-all flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="smartphone" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <div class="text-sm font-bold text-slate-900">Mobile Banking</div>
+                                    <div class="text-[11px] text-slate-500">แอปธนาคารชั้นนำของไทย</div>
+                                </div>
+                            </div>
+                        </label>
+                    </div>
+
+                    <!-- ========================================================= -->
+                    <!-- PANEL 3.1: REALISTIC THAI QR PROMPTPAY                    -->
+                    <!-- ========================================================= -->
+                    <div id="panel-promptpay" class="bg-slate-50 border border-slate-200 rounded-2xl p-5">
+                        <div class="flex flex-col md:flex-row items-center gap-6">
+                            <!-- Standard Thai QR Frame -->
+                            <div class="w-60 bg-white rounded-2xl border-2 border-[#003d6b] shadow-md overflow-hidden flex-shrink-0">
+                                <div class="bg-[#003d6b] text-white py-2 px-3 flex items-center justify-center gap-2">
+                                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none">
+                                        <rect x="2" y="2" width="8" height="8" stroke="white" stroke-width="2"/>
+                                        <rect x="14" y="2" width="8" height="8" stroke="white" stroke-width="2"/>
+                                        <rect x="2" y="14" width="8" height="8" stroke="white" stroke-width="2"/>
+                                        <path d="M14 14h4v4h-4zM18 18h4v4h-4z" fill="#38bdf8"/>
+                                    </svg>
+                                    <span class="text-xs font-bold tracking-wider">THAI QR PAYMENT</span>
+                                </div>
+                                <div class="p-3 flex flex-col items-center">
+                                    <div class="flex items-center gap-1.5 mb-2">
+                                        <span class="px-2 py-0.5 rounded bg-[#003d6b] text-white text-[10px] font-bold tracking-wider">PromptPay</span>
+                                        <span class="text-[10px] font-semibold text-slate-500">พร้อมเพย์</span>
+                                    </div>
+                                    <!-- Dynamic EMVCo-style QR Code SVG -->
+                                    <div id="promptpay-qr-box" class="w-40 h-40 p-1.5 border border-slate-200 rounded-xl bg-white"></div>
+                                    <div class="mt-2 text-center">
+                                        <div class="text-[11px] font-bold text-[#003d6b]" id="qr-amount-display">฿0.00</div>
+                                        <div class="text-[10px] text-slate-400 font-mono" id="qr-ref-display">REF: PP20261212889</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- PromptPay Instructions & Live Countdown -->
+                            <div class="flex-1 space-y-3 text-center md:text-left">
+                                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
+                                    <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                                    <span>กรุณาชำระเงินภายใน <span id="qr-countdown" class="font-mono text-rose-600">15:00</span> นาที</span>
+                                </div>
+
+                                <div class="bg-white p-3.5 rounded-xl border border-slate-200 space-y-1 text-xs">
+                                    <div class="flex justify-between">
+                                        <span class="text-slate-500">ชื่อบัญชีรับเงิน:</span>
+                                        <span class="font-bold text-slate-800">บจก. สยามวอยเอจ ทราเวล จำกัด</span>
+                                    </div>
+                                    <div class="flex justify-between">
+                                        <span class="text-slate-500">เลขพร้อมเพย์นิติบุคคล:</span>
+                                        <span class="font-mono font-semibold text-slate-700">0105569088412</span>
+                                    </div>
+                                    <div class="flex justify-between">
+                                        <span class="text-slate-500">รหัสอ้างอิง EMVCo:</span>
+                                        <span class="font-mono text-blue-700" id="qr-emv-code">00020101021229370016A000000677...</span>
+                                    </div>
+                                </div>
+
+                                <p class="text-xs text-slate-500 leading-relaxed">
+                                    เปิดแอปพลิเคชันธนาคารของท่าน เลือกเมนู <strong>"สแกนจ่าย"</strong> สแกน QR Code ด้านซ้าย ระบบจะดึงยอดเงินอัตโนมัติ จากนั้นกดปุ่มสีเขียวด้านล่างเพื่อยืนยันการโอนเงิน
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ========================================================= -->
+                    <!-- PANEL 3.2: REALISTIC INTERACTIVE DEBIT / CREDIT CARD      -->
+                    <!-- ========================================================= -->
+                    <div id="panel-card" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-5">
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                            <!-- Interactive 3D Debit Card Preview -->
+                            <div class="md:col-span-5">
+                                <div class="debit-card-bg rounded-2xl p-5 text-white shadow-xl aspect-[1.58/1] flex flex-col justify-between border border-amber-400/30">
+                                    <div class="flex justify-between items-start relative z-10">
+                                        <div>
+                                            <span class="text-[10px] uppercase tracking-widest text-amber-300 font-semibold block">SiamVoyage Platinum</span>
+                                            <span class="text-xs text-slate-300">DEBIT / CREDIT CARD</span>
+                                        </div>
+                                        <div id="card-network-badge" class="px-2.5 py-1 rounded bg-white/15 backdrop-blur text-xs font-extrabold tracking-wider text-amber-300">
+                                            VISA
+                                        </div>
+                                    </div>
+
+                                    <!-- EMV Gold Chip & Contactless -->
+                                    <div class="flex items-center gap-3 my-2 relative z-10">
+                                        <div class="w-10 h-7 rounded-md bg-gradient-to-tr from-amber-500 to-yellow-200 border border-amber-200/60 flex items-center justify-center">
+                                            <div class="w-6 h-4 border border-amber-700/40 rounded-sm"></div>
+                                        </div>
+                                        <i data-lucide="wifi" class="w-5 h-5 rotate-90 text-white/70"></i>
+                                    </div>
+
+                                    <!-- Live Card Number & Holder -->
+                                    <div class="relative z-10 space-y-2">
+                                        <div id="preview-card-number" class="font-mono text-base sm:text-lg tracking-widest font-semibold text-white">
+                                            4532 •••• •••• 8890
+                                        </div>
+                                        <div class="flex justify-between items-end text-[11px]">
+                                            <div>
+                                                <span class="text-[9px] text-slate-400 block uppercase">Card Holder</span>
+                                                <span id="preview-card-holder" class="font-semibold tracking-wider uppercase truncate max-w-[140px] block">THANAKORN W.</span>
+                                            </div>
+                                            <div class="text-right">
+                                                <span class="text-[9px] text-slate-400 block uppercase">Expires</span>
+                                                <span id="preview-card-expiry" class="font-mono font-semibold">09/29</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Debit Card Inputs -->
+                            <div class="md:col-span-7 space-y-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">หมายเลขบัตรเดบิต / เครดิต (16 หลัก)</label>
+                                    <input type="text" id="card-number-input" maxlength="19" placeholder="4532 1234 5678 8890" oninput="formatCardNumber(this)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-900">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อผู้ถือบัตร (ภาษาอังกฤษตามหน้าบัตร)</label>
+                                    <input type="text" id="card-holder-input" placeholder="THANAKORN WONGSUWAN" oninput="updateCardPreview()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm uppercase focus:outline-none focus:ring-2 focus:ring-blue-900">
+                                </div>
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 mb-1">วันหมดอายุ (MM/YY)</label>
+                                        <input type="text" id="card-expiry-input" maxlength="5" placeholder="09/29" oninput="formatCardExpiry(this)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-900">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-slate-700 mb-1">รหัสความปลอดภัย CVV</label>
+                                        <input type="password" id="card-cvv-input" maxlength="3" placeholder="•••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-900">
+                                    </div>
+                                </div>
+                                <p class="text-[11px] text-slate-500 flex items-center gap-1.5">
+                                    <i data-lucide="shield" class="w-3.5 h-3.5 text-blue-700"></i>
+                                    ระบบจะส่งรหัสยืนยัน 3D Secure OTP ก่อนทำรายการตัดเงินผ่านบัตร
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ========================================================= -->
+                    <!-- PANEL 3.3: REALISTIC MOBILE BANKING APP SIMULATION        -->
+                    <!-- ========================================================= -->
+                    <div id="panel-banking" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-5">
+                        <label class="block text-xs font-bold text-slate-700 mb-2.5">1. เลือกแอปพลิเคชันธนาคารของท่าน</label>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="bankChoice" value="K PLUS (กสิกรไทย)" data-color="#138f2d" data-acc="xxx-2-84910-x" checked onchange="updateMobileBankPreview()" class="peer sr-only">
+                                <div class="p-2.5 rounded-xl border-2 border-slate-200 bg-white peer-checked:border-[#138f2d] peer-checked:bg-emerald-50 text-center transition-all">
+                                    <div class="w-8 h-8 mx-auto rounded-lg bg-[#138f2d] text-white font-bold text-xs flex items-center justify-center mb-1">K+</div>
+                                    <div class="text-xs font-bold text-slate-800">K PLUS</div>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="bankChoice" value="SCB EASY (ไทยพาณิชย์)" data-color="#4e2a84" data-acc="xxx-4-19205-x" onchange="updateMobileBankPreview()" class="peer sr-only">
+                                <div class="p-2.5 rounded-xl border-2 border-slate-200 bg-white peer-checked:border-[#4e2a84] peer-checked:bg-purple-50 text-center transition-all">
+                                    <div class="w-8 h-8 mx-auto rounded-lg bg-[#4e2a84] text-white font-bold text-xs flex items-center justify-center mb-1">SCB</div>
+                                    <div class="text-xs font-bold text-slate-800">SCB EASY</div>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="bankChoice" value="Krungthai NEXT (กรุงไทย)" data-color="#00a5e5" data-acc="xxx-9-55012-x" onchange="updateMobileBankPreview()" class="peer sr-only">
+                                <div class="p-2.5 rounded-xl border-2 border-slate-200 bg-white peer-checked:border-[#00a5e5] peer-checked:bg-sky-50 text-center transition-all">
+                                    <div class="w-8 h-8 mx-auto rounded-lg bg-[#00a5e5] text-white font-bold text-xs flex items-center justify-center mb-1">KTB</div>
+                                    <div class="text-xs font-bold text-slate-800">Krungthai NEXT</div>
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="bankChoice" value="Bangkok Bank (บัวหลวง)" data-color="#1e4598" data-acc="xxx-0-77341-x" onchange="updateMobileBankPreview()" class="peer sr-only">
+                                <div class="p-2.5 rounded-xl border-2 border-slate-200 bg-white peer-checked:border-[#1e4598] peer-checked:bg-blue-50 text-center transition-all">
+                                    <div class="w-8 h-8 mx-auto rounded-lg bg-[#1e4598] text-white font-bold text-xs flex items-center justify-center mb-1">BBL</div>
+                                    <div class="text-xs font-bold text-slate-800">บัวหลวง</div>
+                                </div>
+                            </label>
+                        </div>
+
+                        <!-- Simulated Mobile Banking App Transfer Screen -->
+                        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+                            <div id="mb-header-bar" class="bg-[#138f2d] text-white px-4 py-2.5 flex items-center justify-between text-xs">
+                                <span id="mb-app-badge" class="font-bold flex items-center gap-1.5">
+                                    <i data-lucide="smartphone" class="w-3.5 h-3.5"></i> K PLUS (กสิกรไทย)
+                                </span>
+                                <span class="text-white/80 font-mono text-[11px]">Mobile Banking Transfer</span>
+                            </div>
+                            <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                                <div class="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                                    <span class="text-[10px] text-slate-400 block">จากบัญชีออมทรัพย์ (From Account)</span>
+                                    <span id="mb-source-acc" class="font-mono font-bold text-slate-800 text-sm">xxx-2-84910-x</span>
+                                    <span class="text-[11px] text-emerald-600 font-medium block mt-0.5">ยอดเงินที่ใช้ได้: ฿248,500.00</span>
+                                </div>
+                                <div class="bg-slate-50 p-3 rounded-xl border border-slate-100">
+                                    <span class="text-[10px] text-slate-400 block">ไปยังร้านค้า (Merchant Biller)</span>
+                                    <span class="font-bold text-slate-800 block truncate">บจก. สยามวอยเอจ ทราเวล จำกัด</span>
+                                    <span class="text-[11px] text-blue-700 font-mono block mt-0.5">Tax ID / Biller: 0105569088412</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 4: ตารางสรุปยอดชำระเงินแบบละเอียด -->
+                <div class="bg-slate-950 text-white rounded-2xl p-5 space-y-2.5 border border-amber-500/30">
+                    <div class="flex items-center justify-between text-xs text-slate-400 pb-2 border-b border-slate-800">
+                        <span>สรุปรายการคำนวณค่าบริการ</span>
+                        <span id="summary-route-badge" class="text-amber-400 font-medium">ไป-กลับ • Economy</span>
+                    </div>
+
+                    <div class="flex justify-between text-sm">
+                        <span class="text-slate-300" id="calc-adult-label">ค่าตั๋วโดยสารผู้ใหญ่ (1 ท่าน)</span>
+                        <span class="font-medium" id="calc-adult-amount">฿0</span>
+                    </div>
+
+                    <div id="calc-child-row" class="hidden flex justify-between text-sm">
+                        <span class="text-slate-300" id="calc-child-label">ค่าตั๋วโดยสารเด็ก (0 ท่าน)</span>
+                        <span class="font-medium" id="calc-child-amount">฿0</span>
+                    </div>
+
+                    <div class="flex justify-between text-sm">
+                        <span class="text-slate-300">ค่าธรรมเนียมสนามบินและบริการออกบัตรโดยสาร</span>
+                        <span class="font-medium" id="calc-fee-amount">฿0</span>
+                    </div>
+
+                    <div class="flex justify-between text-sm">
+                        <span class="text-slate-300">ภาษีมูลค่าเพิ่ม (VAT 7%)</span>
+                        <span class="font-medium text-amber-300" id="calc-vat-amount">฿0</span>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-800 flex items-center justify-between">
+                        <div>
+                            <span class="text-sm font-bold text-white block">ยอดชำระเงินสุทธิ (Grand Total)</span>
+                            <span class="text-[11px] text-slate-400">ออกใบเสร็จรับเงิน/ใบกำกับภาษีเต็มรูปแบบ</span>
+                        </div>
+                        <div class="text-2xl sm:text-3xl font-bold text-amber-400" id="calc-grand-total">฿0</div>
+                    </div>
+                </div>
+
+                <!-- Submit Payment Buttons -->
+                <div class="flex items-center justify-end gap-3 pt-1">
+                    <button type="button" onclick="closeBookingModal()" class="px-5 py-3 rounded-xl border border-slate-200 text-slate-600 text-sm font-medium hover:bg-slate-50 transition-colors">
+                        ยกเลิก
+                    </button>
+                    <button type="submit" class="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-sm sm:text-base font-bold shadow-lg shadow-emerald-600/25 flex items-center gap-2 transition-all">
+                        <i data-lucide="shield-check" class="w-5 h-5"></i>
+                        <span id="main-pay-btn-text">ยืนยันการชำระเงินและออกใบเสร็จ</span>
+                    </button>
+                </div>
+            </form>
+
+            <!-- STEP B: PAYMENT VERIFICATION OVERLAY (Processing / OTP / Mobile Banking PIN) -->
+            <div id="payment-verify-panel" class="hidden p-8 text-center space-y-5">
+                <div class="w-16 h-16 mx-auto rounded-2xl bg-blue-950 text-amber-400 flex items-center justify-center shadow-lg">
+                    <i id="verify-icon" data-lucide="shield-check" class="w-8 h-8"></i>
+                </div>
+                <div>
+                    <span id="verify-badge" class="px-3 py-1 rounded-full bg-blue-100 text-blue-900 text-xs font-bold uppercase">3D Secure Verification</span>
+                    <h3 id="verify-title" class="text-xl font-bold text-slate-900 mt-2">ยืนยันรหัสความปลอดภัย OTP</h3>
+                    <p id="verify-desc" class="text-sm text-slate-500 mt-1 max-w-md mx-auto">กรุณากรอกรหัสยืนยัน 6 หลักที่ส่งไปยังหมายเลขโทรศัพท์ของท่าน (รหัสทดสอบ: 889900)</p>
+                </div>
+
+                <div class="max-w-xs mx-auto bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                    <div class="text-xs text-slate-500 mb-1">ยอดชำระเงิน</div>
+                    <div id="verify-amount" class="text-2xl font-bold text-blue-950 mb-3">฿0.00</div>
+                    <input type="password" id="verify-code-input" maxlength="6" value="889900" class="w-full text-center font-mono text-2xl tracking-[0.5em] font-bold py-2.5 px-4 rounded-xl border-2 border-blue-900 bg-white text-slate-900 focus:outline-none">
+                </div>
+
+                <div id="processing-indicator" class="hidden flex items-center justify-center gap-2 text-sm font-semibold text-blue-900">
+                    <i data-lucide="loader-2" class="w-5 h-5 animate-spin text-amber-500"></i>
+                    <span>กำลังตรวจสอบและอนุมัติรายการชำระเงิน...</span>
+                </div>
+
+                <div id="verify-actions" class="flex items-center justify-center gap-3 pt-2">
+                    <button type="button" onclick="cancelVerification()" class="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-medium hover:bg-slate-50">
+                        ย้อนกลับ
+                    </button>
+                    <button type="button" onclick="completeVerifiedPayment()" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-lg flex items-center gap-2">
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                        <span>ยืนยันรหัสและชำระเงินทันที</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- STEP C: PAYMENT SUCCESS STATE + VIEW RECEIPT + GOOGLE SHEETS -->
+            <div id="payment-success-panel" class="hidden p-8 text-center space-y-6">
+                <div class="w-20 h-20 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-inner">
+                    <i data-lucide="check-circle" class="w-12 h-12"></i>
+                </div>
+
+                <div>
+                    <div class="flex flex-wrap items-center justify-center gap-2 mb-2">
+                        <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-emerald-600 text-white text-xs font-bold tracking-wide uppercase">
+                            <i data-lucide="badge-check" class="w-4 h-4"></i> ชำระเงินสำเร็จ (PAID)
+                        </span>
+                        <span id="success-gs-sync-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-xs font-semibold">
+                            <i data-lucide="sheet" class="w-3.5 h-3.5 text-emerald-600"></i> ส่งข้อมูลเข้า Google Sheets อัตโนมัติแล้ว
+                        </span>
+                    </div>
+                    <h3 class="text-2xl font-bold text-slate-900">ชำระเงินเรียบร้อยแล้ว!</h3>
+                    <p class="text-sm text-slate-500 mt-1">ระบบได้ออกใบเสร็จรับเงิน/ใบกำกับภาษีและส่งข้อมูลเข้า Google Sheets เรียบร้อยแล้ว</p>
+                </div>
+
+                <!-- Quick Summary Box -->
+                <div class="max-w-md mx-auto bg-slate-50 border border-slate-200 rounded-2xl p-4 text-left space-y-2 text-sm">
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">เลขที่ใบเสร็จ (Receipt No.):</span>
+                        <span id="success-receipt-no" class="font-mono font-bold text-blue-900">RCP-20261212-0001</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">เส้นทางเดินทาง:</span>
+                        <span id="success-route" class="font-semibold text-slate-800">-</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">ช่องทางชำระเงิน:</span>
+                        <span id="success-method" class="font-medium text-slate-700">-</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">Transaction ID:</span>
+                        <span id="success-tx-id" class="font-mono text-xs text-slate-600">-</span>
+                    </div>
+                    <div class="flex justify-between pt-2 border-t border-slate-200">
+                        <span class="font-semibold text-slate-700">ยอดชำระสุทธิ:</span>
+                        <span id="success-total" class="font-bold text-lg text-emerald-600">฿0</span>
+                    </div>
+                </div>
+
+                <!-- Prominent Action Buttons: View Official Receipt & View Google Sheets Table -->
+                <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+                    <button onclick="openCurrentReceipt()" class="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-gradient-to-r from-blue-950 to-blue-800 hover:from-blue-900 hover:to-blue-700 text-amber-300 text-base font-bold shadow-xl shadow-blue-950/25 flex items-center justify-center gap-2.5 transition-all transform hover:-translate-y-0.5">
+                        <i data-lucide="file-text" class="w-5 h-5"></i>
+                        <span>กดดูใบเสร็จรับเงิน (View Receipt)</span>
+                    </button>
+
+                    <button onclick="openGoogleSheetsModal()" class="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all">
+                        <i data-lucide="sheet" class="w-5 h-5"></i>
+                        <span>ดูตารางข้อมูล Google Sheets</span>
+                    </button>
+                </div>
+
+                <div>
+                    <button onclick="closeBookingModal()" class="text-xs text-slate-400 hover:text-slate-600 underline">
+                        กลับหน้าหลักเพื่อจองเส้นทางอื่น
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2: OFFICIAL RECEIPT / TAX INVOICE MODAL                         -->
+    <!-- ===================================================================== -->
+    <div id="receipt-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="max-w-4xl w-full my-6">
+            
+            <!-- Top Toolbar (Hidden when printing) -->
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4 no-print">
+                <div class="flex items-center gap-2 text-white">
+                    <i data-lucide="file-check-2" class="w-5 h-5 text-amber-400"></i>
+                    <span class="font-semibold text-sm sm:text-base">ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างเป็นทางการ</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="sendReceiptToGoogleSheets(currentActiveReceipt)" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold shadow-lg flex items-center gap-2 transition-colors">
+                        <i data-lucide="sheet" class="w-4 h-4"></i>
+                        <span>ส่งข้อมูลไปที่ Google Sheets</span>
+                    </button>
+                    <button onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold shadow-lg flex items-center gap-2 transition-colors">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                        <span>พิมพ์ใบเสร็จ / PDF</span>
+                    </button>
+                    <button onclick="closeReceiptModal()" class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs sm:text-sm font-medium backdrop-blur transition-colors flex items-center gap-1.5">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                        <span>ปิด</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- OFFICIAL RECEIPT A4 PAPER -->
+            <div id="receipt-paper" class="bg-white rounded-2xl shadow-2xl p-6 sm:p-10 border border-slate-200 relative overflow-hidden">
+                
+                <!-- Company Header & Document Title -->
+                <div class="flex flex-col sm:flex-row justify-between items-start gap-6 pb-6 border-b-2 border-slate-900">
+                    <!-- Company Info -->
+                    <div class="flex items-start gap-3.5">
+                        <div class="w-12 h-12 rounded-xl bg-slate-950 text-amber-400 flex items-center justify-center flex-shrink-0 mt-0.5 border border-amber-400/40">
+                            <i data-lucide="plane-takeoff" class="w-6 h-6"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-lg sm:text-xl font-bold text-slate-900">บริษัท สยามวอยเอจ ทราเวล จำกัด (สำนักงานใหญ่)</h2>
+                            <p class="text-xs font-semibold text-slate-600">SIAMVOYAGE TRAVEL CO., LTD. (HEAD OFFICE)</p>
+                            <p class="text-xs text-slate-500 mt-1">เลขที่ 188 อาคารสยามวอยเอจ ทาวเวอร์ ชั้น 22 ถนนสาทรใต้ แขวงยานนาวา เขตสาทร กรุงเทพฯ 10120</p>
+                            <p class="text-xs text-slate-700 font-medium mt-0.5">เลขประจำตัวผู้เสียภาษีอากร (Tax ID): 0105569088412 • โทร: 02-888-9999</p>
+                        </div>
+                    </div>
+
+                    <!-- Document Box -->
+                    <div class="text-left sm:text-right w-full sm:w-auto bg-slate-50 sm:bg-transparent p-3 sm:p-0 rounded-xl">
+                        <div class="inline-block px-3 py-1 bg-slate-950 text-amber-300 text-xs font-bold tracking-wider uppercase rounded mb-1">
+                            ต้นฉบับ / ORIGINAL
+                        </div>
+                        <h1 class="text-xl sm:text-2xl font-bold text-slate-900">ใบเสร็จรับเงิน / ใบกำกับภาษี</h1>
+                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">OFFICIAL RECEIPT / TAX INVOICE</p>
+                    </div>
+                </div>
+
+                <!-- Customer Info & Receipt Metadata -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 py-6 border-b border-slate-200 relative">
+                    <!-- PAID STAMP -->
+                    <div class="paid-stamp absolute right-4 sm:right-1/3 top-4 px-4 py-1.5 rounded-lg font-extrabold text-sm sm:text-base uppercase pointer-events-none select-none opacity-85">
+                        ชำระเงินแล้ว / PAID
+                    </div>
+
+                    <!-- Left: Customer Details -->
+                    <div class="space-y-1.5 text-xs sm:text-sm">
+                        <div class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">ข้อมูลลูกค้า / ผู้ชำระเงิน (BILL TO)</div>
+                        <div><span class="text-slate-500">ชื่อลูกค้า:</span> <span id="rec-customer-name" class="font-bold text-slate-800">-</span></div>
+                        <div><span class="text-slate-500">ที่อยู่:</span> <span id="rec-customer-address" class="text-slate-700">-</span></div>
+                        <div><span class="text-slate-500">เลขผู้เสียภาษี / บัตรประชาชน:</span> <span id="rec-customer-taxid" class="text-slate-700">-</span></div>
+                        <div><span class="text-slate-500">เบอร์โทร / อีเมล:</span> <span id="rec-customer-contact" class="text-slate-700">-</span></div>
+                    </div>
+
+                    <!-- Right: Receipt Details -->
+                    <div class="space-y-1.5 text-xs sm:text-sm sm:text-right bg-slate-50 p-4 rounded-xl border border-slate-100">
+                        <div class="flex sm:justify-end gap-2">
+                            <span class="text-slate-500">เลขที่ใบเสร็จ (Receipt No.):</span>
+                            <span id="rec-no" class="font-mono font-bold text-blue-900">RCP-20261212-0001</span>
+                        </div>
+                        <div class="flex sm:justify-end gap-2">
+                            <span class="text-slate-500">รหัสการจอง (Booking Ref):</span>
+                            <span id="rec-booking-ref" class="font-mono font-semibold text-slate-800">BK-000000</span>
+                        </div>
+                        <div class="flex sm:justify-end gap-2">
+                            <span class="text-slate-500">วันที่-เวลาที่ชำระเงิน:</span>
+                            <span id="rec-paid-date" class="font-medium text-slate-800">-</span>
+                        </div>
+                        <div class="flex sm:justify-end gap-2">
+                            <span class="text-slate-500">ช่องทางชำระเงิน:</span>
+                            <span id="rec-payment-method" class="font-semibold text-emerald-700">-</span>
+                        </div>
+                        <div class="flex sm:justify-end gap-2">
+                            <span class="text-slate-500">Transaction ID:</span>
+                            <span id="rec-tx-id" class="font-mono text-xs text-slate-600">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Travel Summary Strip with Thumbnail Image -->
+                <div class="my-4 p-3.5 bg-blue-50/70 border border-blue-100 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+                    <div class="flex items-center gap-3">
+                        <img id="rec-dest-thumb" src="" alt="" class="w-12 h-12 rounded-lg object-cover border border-slate-200 flex-shrink-0">
+                        <div>
+                            <span class="text-slate-500 text-xs block">เส้นทางเดินทาง (Route):</span>
+                            <span id="rec-route-summary" class="font-bold text-slate-900">-</span>
+                        </div>
+                    </div>
+                    <div class="sm:text-right">
+                        <span class="text-slate-500 text-xs block">วันเดินทาง (Travel Dates):</span>
+                        <span id="rec-travel-dates" class="font-semibold text-blue-900">-</span>
+                    </div>
+                </div>
+
+                <!-- Line Items Table -->
+                <div class="overflow-x-auto my-5">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                            <tr class="bg-slate-900 text-white">
+                                <th class="py-3 px-3 rounded-tl-lg w-12 text-center">ลำดับ</th>
+                                <th class="py-3 px-3">รายการ (Description)</th>
+                                <th class="py-3 px-3 text-center w-24">จำนวน</th>
+                                <th class="py-3 px-3 text-right w-32">ราคาต่อหน่วย</th>
+                                <th class="py-3 px-3 rounded-tr-lg text-right w-32">จำนวนเงิน (บาท)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rec-items-tbody" class="divide-y divide-slate-200 border-b border-slate-300">
+                            <!-- Rows injected dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Summary & Thai Baht Text Section -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-6 items-start pt-2">
+                    <!-- Left: Thai Baht Text & e-Receipt QR Verification -->
+                    <div class="sm:col-span-7 space-y-4">
+                        <div class="bg-slate-100 border border-slate-200 rounded-xl p-3.5">
+                            <span class="text-[11px] text-slate-500 block">จำนวนเงินตัวอักษร (Total Amount in Words):</span>
+                            <span id="rec-thai-text" class="text-sm sm:text-base font-bold text-slate-900">(หนึ่งหมื่นบาทถ้วน)</span>
+                        </div>
+
+                        <div class="flex items-center gap-3.5 pt-1">
+                            <div id="rec-qr-container" class="w-16 h-16 bg-white p-1 border border-slate-300 rounded-lg flex-shrink-0"></div>
+                            <div class="text-[11px] text-slate-500 leading-relaxed">
+                                <span class="font-bold text-slate-700 block">ใบเสร็จรับเงินอิเล็กทรอนิกส์ (e-Receipt / e-Tax Invoice)</span>
+                                เอกสารฉบับนี้ออกโดยระบบอัตโนมัติของ บริษัท สยามวอยเอจ ทราเวล จำกัด สามารถตรวจสอบความถูกต้องได้โดยการสแกน QR Code ด้านซ้าย
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Financial Totals -->
+                    <div class="sm:col-span-5 space-y-2 text-xs sm:text-sm bg-slate-50 p-4 rounded-xl border border-slate-200">
+                        <div class="flex justify-between">
+                            <span class="text-slate-600">รวมเป็นเงิน (Subtotal):</span>
+                            <span id="rec-subtotal" class="font-semibold text-slate-800">0.00</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-600">ภาษีมูลค่าเพิ่ม 7% (VAT 7%):</span>
+                            <span id="rec-vat" class="font-semibold text-slate-800">0.00</span>
+                        </div>
+                        <div class="flex justify-between pt-2.5 border-t-2 border-slate-900 text-base font-bold text-slate-900">
+                            <span>ยอดชำระสุทธิ (Grand Total):</span>
+                            <span id="rec-grand-total" class="text-blue-900">฿0.00</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Signatures Footer -->
+                <div class="grid grid-cols-2 gap-8 mt-10 pt-6 border-t border-slate-200 text-center text-xs text-slate-600">
+                    <div>
+                        <div class="h-10 flex items-end justify-center font-medium text-slate-800" id="rec-sign-payer">-</div>
+                        <div class="border-t border-slate-400 w-48 mx-auto pt-1.5">ผู้ชำระเงิน / ลูกค้า (Customer Signature)</div>
+                    </div>
+                    <div>
+                        <div class="h-10 flex items-end justify-center font-serif italic text-base text-blue-900 font-semibold">SiamVoyage Authorized</div>
+                        <div class="border-t border-slate-400 w-48 mx-auto pt-1.5">ผู้รับเงิน / ผู้มีอำนาจลงนาม (Authorized Signature)</div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 3: MY RECEIPTS HISTORY MODAL                                    -->
+    <!-- ===================================================================== -->
+    <div id="my-receipts-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-3xl max-w-3xl w-full overflow-hidden shadow-2xl my-8 flex flex-col max-h-[88vh]">
+            <div class="px-6 py-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                        <i data-lucide="receipt" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">ประวัติการจอง & ใบเสร็จรับเงินทั้งหมด</h3>
+                        <p class="text-xs text-slate-500">เปิดดูใบเสร็จรับเงิน พิมพ์ PDF หรือส่งข้อมูลไปยัง Google Sheets ย้อนหลังได้</p>
+                    </div>
+                </div>
+                <button onclick="closeMyReceiptsModal()" class="w-9 h-9 rounded-full bg-slate-200/70 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div id="receipts-list-container" class="p-6 overflow-y-auto space-y-4 flex-1">
+                <!-- Saved receipts injected via JS -->
+            </div>
+
+            <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-between items-center">
+                <button id="clear-all-receipts-btn" onclick="clearAllReceipts()" class="text-xs text-rose-600 hover:text-rose-700 font-medium hidden flex items-center gap-1">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> ล้างประวัติใบเสร็จทั้งหมด
+                </button>
+                <button onclick="closeMyReceiptsModal()" class="ml-auto px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition-colors">
+                    ปิดหน้าต่าง
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 4: GOOGLE SHEETS INTEGRATION & LIVE PREVIEW MODAL               -->
+    <!-- ===================================================================== -->
+    <div id="google-sheets-modal" class="fixed inset-0 z-50 hidden overflow-y-auto bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-3xl max-w-4xl w-full overflow-hidden shadow-2xl my-6 flex flex-col max-h-[90vh]">
+            <!-- Header -->
+            <div class="px-6 py-5 bg-gradient-to-r from-emerald-800 to-teal-800 text-white flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center">
+                        <i data-lucide="sheet" class="w-5 h-5 text-emerald-200"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold">เชื่อมต่อและส่งข้อมูลไปที่ Google Sheets</h3>
+                        <p class="text-xs text-emerald-100">รองรับทั้งการเชื่อมต่อ Google Apps Script Webhook จริง และตารางพรีวิว + Export CSV</p>
+                    </div>
+                </div>
+                <button onclick="closeGoogleSheetsModal()" class="w-9 h-9 rounded-full bg-black/20 hover:bg-black/35 text-white flex items-center justify-center">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-6 flex-1">
+                <!-- Mode 1: Real Webhook URL Setting -->
+                <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-bold text-emerald-950 flex items-center gap-2">
+                            <i data-lucide="link" class="w-4 h-4 text-emerald-600"></i>
+                            โหมดที่ 1: เชื่อมต่อ Google Apps Script Web App URL จริง
+                        </span>
+                        <span id="webhook-badge-status" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                            ยังไม่ได้ตั้งค่า URL (ใช้โหมดพรีวิวอัตโนมัติ)
+                        </span>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input type="url" id="gs-webhook-input" placeholder="วาง URL ของ Google Apps Script Web App ที่นี่ (https://script.google.com/macros/s/.../exec)" class="flex-1 px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                        <button onclick="saveGoogleSheetsWebhook()" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap">
+                            บันทึก URL
+                        </button>
+                    </div>
+                    <details class="text-xs text-slate-600">
+                        <summary class="cursor-pointer font-semibold text-emerald-800 hover:underline">คลิกเพื่อดูโค้ด Google Apps Script สำเร็จรูป (ติดตั้งใน 30 วินาที)</summary>
+                        <div class="mt-2 bg-slate-900 text-slate-200 p-3 rounded-xl font-mono text-[11px] relative">
+                            <button onclick="copyAppsScriptCode()" class="absolute top-2 right-2 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-sans font-semibold">คัดลอกโค้ด</button>
+<pre id="apps-script-code" class="overflow-x-auto">function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  var data = JSON.parse(e.postData.contents);
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["Receipt No", "Booking Ref", "Paid Date", "Customer Name", "Phone", "Email", "Tax ID", "Route", "Travel Dates", "Passengers", "Cabin", "Payment Method", "Transaction ID", "Subtotal", "VAT 7%", "Grand Total"]);
+  }
+  sheet.appendRow([
+    data.receiptNo, data.bookingRef, data.paidDateTime, data.customerName,
+    data.phone, data.email, data.taxId, data.route, data.travelDates,
+    data.passengers, data.cabin, data.paymentMethod, data.transactionId,
+    data.subtotal, data.vatAmount, data.grandTotal
+  ]);
+  return ContentService.createTextOutput(JSON.stringify({status: "success"})).setMimeType(ContentService.MimeType.JSON);
+}</pre>
+                        </div>
+                    </details>
+                </div>
+
+                <!-- Mode 2: Live Google Sheets Table Preview & CSV Export -->
+                <div class="space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                                <i data-lucide="table" class="w-4 h-4 text-emerald-600"></i>
+                                โหมดที่ 2: ตัวอย่างตารางข้อมูลใน Google Sheets (Live Sync Preview)
+                            </h4>
+                            <p class="text-xs text-slate-500">แสดงรายการใบเสร็จทั้งหมดที่ถูกบันทึกและส่งไปยังชีต</p>
+                        </div>
+                        <button onclick="exportToCSV()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition-colors">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                            <span>ดาวน์โหลดไฟล์ .CSV เปิดใน Google Sheets</span>
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto border border-slate-300 rounded-xl shadow-inner bg-white">
+                        <table class="w-full text-left border-collapse text-xs whitespace-nowrap">
+                            <thead>
+                                <tr class="bg-emerald-700 text-white font-semibold">
+                                    <th class="py-2 px-3 border-r border-emerald-600">A: Receipt No.</th>
+                                    <th class="py-2 px-3 border-r border-emerald-600">B: วันที่ชำระ</th>
+                                    <th class="py-2 px-3 border-r border-emerald-600">C: ชื่อลูกค้า</th>
+                                    <th class="py-2 px-3 border-r border-emerald-600">D: เส้นทาง</th>
+                                    <th class="py-2 px-3 border-r border-emerald-600">E: ช่องทางชำระ</th>
+                                    <th class="py-2 px-3 border-r border-emerald-600 text-right">F: ยอดสุทธิ (บาท)</th>
+                                    <th class="py-2 px-3 text-center">G: สถานะ Sync</th>
+                                </tr>
+                            </thead>
+                            <tbody id="gs-preview-tbody" class="divide-y divide-slate-200">
+                                <!-- Live rows injected via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end">
+                <button onclick="closeGoogleSheetsModal()" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium">
+                    ปิดหน้าต่าง
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT LOGIC: DESTINATIONS, PAYMENT, OFFICIAL RECEIPT & SHEETS    -->
+    <!-- ===================================================================== -->
+    <script>
+        // ---------------------------------------------------------------------
+        // 1. DESTINATIONS DATA (55 Places Total)
+        // ---------------------------------------------------------------------
+        const CATEGORIES = [
+            { id: 'all', name: 'ทั้งหมด (55 แห่ง)', icon: 'globe' },
+            { id: 'china', name: 'จีน (10 เมือง)', icon: 'landmark' },
+            { id: 'thai-beach', name: 'ทะเลไทย (5 แห่ง)', icon: 'waves' },
+            { id: 'thai-north', name: 'ภาคเหนือไทย (10 จังหวัด)', icon: 'mountain' },
+            { id: 'hongkong', name: 'ฮ่องกง (10 ย่าน)', icon: 'building-2' },
+            { id: 'korea', name: 'เกาหลีใต้ (10 เมือง)', icon: 'sparkles' },
+            { id: 'japan', name: 'ญี่ปุ่น (10 เมือง)', icon: 'sun' }
+        ];
+
+        // Curated landmark & scenery photos ONLY (strictly verified architecture, cityscapes, beaches, mountains — zero animals/objects)
+        const DESTINATIONS = [
+            // 1. ประเทศจีน (10 เมือง)
+            { id: 'cn-1', category: 'china', categoryLabel: 'ประเทศจีน', country: 'จีน', name: 'ปักกิ่ง (Beijing)', code: 'PEK', price: 8900, desc: 'กำแพงเมืองจีน / พระราชวังต้องห้าม มรดกโลกอันยิ่งใหญ่แห่งแดนมังกร', img: 'https://images.unsplash.com/photo-1508804185872-d7badad00f7d?auto=format&fit=crop&w=800&q=80', badge: 'ยอดนิยม', color: '#b91c1c' },
+            { id: 'cn-2', category: 'china', categoryLabel: 'ประเทศจีน', country: 'จีน', name: 'เซี่ยงไฮ้ (Shanghai)', code: 'PVG', price: 8500, desc: 'เดอะบันด์ / หอไข่มุก มหานครสุดล้ำริมแม่น้ำหวงผู่', img: 'https://images.unsplash.com/photo-1545893835-abaa50cbe628?auto=format&fit=crop&w=800&q=80', badge: 'ฟรีวีซ่า', color: '#be123c' },
+            { id: 'cn-3', category: 'china', categoryLabel: 'ประเทศจีน', country: 'จีน', name: 'กวางโจว (Guangzhou)', code: 'CAN', price: 6400, desc: 'แคนตันทาวเวอร์ แลนด์มาร์คตึกระฟ้าริมแม่น้ำไข่มุก', img: 'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=800&q=80', badge: 'บินใกล้', color: '#c2410c' },
+            { id: 'cn-4', category: 'china', categoryLabel: 'ประเทศจีน', country: 'จีน', name: 'เฉิงตู (Chengdu)', code: 'CTU', price: 7200, desc: 'เมืองโบราณจินหลี่ / ศูนย์อนุรักษ์ สถาปัตยกรรมจีนโบราณและธรรมชาติมณฑลเสฉวน', img: 'https://images.unsplash.com/photo-1547981609-4b6bfe67ca0b?auto=format&fit=crop&w=800&q=80', badge: 'ฮิตมาก', color: '#15803d' },
+            { id: 'cn-5', category: 'china', categoryLabel: 'ประเทศจีน', country: 'จีน', name: 'ฉงชิ่ง (Chongqing)', code: 'CKG', price: 6900, desc: 'หงหยาต้ง / เมืองภูเขา สถาปัตยกรรมริมหน้าผาและแสงสียามค่ำคืน', img: 'https://images.unsplash.com/photo-1513415564515-763d91423bdd?auto=format&fit=crop&w=800&q=80', badge: '', color: '#b45309' },
+            { id: 'cn-6', category: 'china', categoryLabel: 'ประเทศจีน', country: 'จีน', name: 'ซีอาน (Xi\'an)', code: 'XIY', price: 7800, desc: 'กองทัพทหารดินเผา / กำแพงเมืองโบราณซีอาน จุดเริ่มต้นเส้นทางสายไหม', img: 'https://images.unsplash.com/photo-1599571234909-29ed5d1321d6?auto=format&fit=crop&w=800&q=80', badge: '', color: '#78350f' },
+            { id: 'cn-7', category: 'china', categoryLabel: 'ประเทศจีน', country: 'จีน', name: 'หางโจว (Hangzhou)', code: 'HGH', price: 8100, desc: 'ทะเลสาบซีหู สะพานโบราณและทิวทัศน์สวรรค์บนดินแห่งเจียงหนาน', img: 'https://images.unsplash.com/photo-1598135753163-6167c1a1ad65?auto=format&fit=crop&w=800&q=80', badge: '', color: '#0f766e' },
+            { id: 'cn-8', category: 'china', categoryLabel: 'ประเทศจีน', country: 'จีน', name: 'คุนหมิง (Kunming)', code: 'KMG', price: 5800, desc: 'ป่าหินสือหลิน ภูเขาหินปูนมหัศจรรย์และนครแห่งฤดูใบไม้ผลิ', img: 'https://images.unsplash.com/photo-1529927066849-79b791a69825?auto=format&fit=crop&w=800&q=80', badge: 'ราคาคุ้ม', color: '#0369a1' },
+            { id: 'cn-9', category: 'china', categoryLabel: 'ประเทศจีน', country: 'จีน', name: 'เซินเจิ้น (Shenzhen)', code: 'SZX', price: 6500, desc: 'เมืองทันสมัย / อ่าวเซินเจิ้น เส้นขอบฟ้าตึกระฟ้าริมอ่าวสุดล้ำ', img: 'https://images.unsplash.com/photo-1522083165195-3424ed129620?auto=format&fit=crop&w=800&q=80', badge: '', color: '#1d4ed8' },
+            { id: 'cn-10', category: 'china', categoryLabel: 'ประเทศจีน', country: 'จีน', name: 'จางเจียเจี้ย (Zhangjiajie)', code: 'DYG', price: 8600, desc: 'อุทยานอวตาร เสาหินควอตซ์สูงเสียดฟ้าและประตูสวรรค์เทียนเหมินซาน', img: 'https://images.unsplash.com/photo-1513415277900-a62401e19be4?auto=format&fit=crop&w=800&q=80', badge: 'ธรรมชาติ', color: '#166534' },
+
+            // 2. ทะเลไทย (5 แห่ง)
+            { id: 'tb-1', category: 'thai-beach', categoryLabel: 'ทะเลในประเทศไทย', country: 'ไทย', name: 'ภูเก็ต (Phuket)', code: 'HKT', price: 1850, desc: 'หาดป่าตอง / แหลมพรหมเทพ ไข่มุกแห่งอันดามันน้ำทะเลสีคราม', img: 'https://images.unsplash.com/photo-1589394815804-964ed0be2eb5?auto=format&fit=crop&w=800&q=80', badge: 'ยอดฮิต', color: '#0284c7' },
+            { id: 'tb-2', category: 'thai-beach', categoryLabel: 'ทะเลในประเทศไทย', country: 'ไทย', name: 'กระบี่ (Krabi)', code: 'KBV', price: 1690, desc: 'อ่าวนาง / เกาะพีพี ภูเขาหินปูนกลางทะเลสีมรกตและชายหาดขาว', img: 'https://images.unsplash.com/photo-1552465011-b4e21bf6e79a?auto=format&fit=crop&w=800&q=80', badge: '', color: '#0d9488' },
+            { id: 'tb-3', category: 'thai-beach', categoryLabel: 'ทะเลในประเทศไทย', country: 'ไทย', name: 'เกาะสมุย สุราษฎร์ธานี', code: 'USM', price: 2990, desc: 'หาดเฉวง / หมู่เกาะอ่างทอง เกาะสวรรค์แห่งอ่าวไทยน้ำใสหาดทรายขาว', img: 'https://images.unsplash.com/photo-1537956965359-7573183d1f57?auto=format&fit=crop&w=800&q=80', badge: '', color: '#0369a1' },
+            { id: 'tb-4', category: 'thai-beach', categoryLabel: 'ทะเลในประเทศไทย', country: 'ไทย', name: 'พัทยา ชลบุรี', code: 'UTP', price: 1190, desc: 'หาดพัทยา / เกาะล้าน ทะเลสวยใกล้กรุงเทพฯ น้ำใสหาดทรายขาว', img: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80', badge: 'ใกล้กรุง', color: '#d97706' },
+            { id: 'tb-5', category: 'thai-beach', categoryLabel: 'ทะเลในประเทศไทย', country: 'ไทย', name: 'เกาะหลีเป๊ะ สตูล', code: 'HDY-LP', price: 2450, desc: 'หาดซันไรส์ / น้ำใส มัลดีฟส์เมืองไทยทะเลอันดามันสีเทอร์ควอยซ์', img: 'https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=800&q=80', badge: 'น้ำใสมาก', color: '#0891b2' },
+
+            // 3. ภาคเหนือไทย (10 จังหวัด)
+            { id: 'tn-1', category: 'thai-north', categoryLabel: 'ภาคเหนือของประเทศไทย', country: 'ไทย', name: 'เชียงใหม่ (Chiang Mai)', code: 'CNX', price: 1590, desc: 'ดอยสุเทพ / ดอยอินทนนท์ วัดพระธาตุดอยสุเทพและขุนเขาล้านนา', img: 'https://images.unsplash.com/photo-1598935898639-81586f7d2129?auto=format&fit=crop&w=800&q=80', badge: 'ยอดนิยม', color: '#15803d' },
+            { id: 'tn-2', category: 'thai-north', categoryLabel: 'ภาคเหนือของประเทศไทย', country: 'ไทย', name: 'เชียงราย (Chiang Rai)', code: 'CEI', price: 1650, desc: 'วัดร่องขุ่น / ภูชี้ฟ้า สถาปัตยกรรมสีขาววิจิตรและทะเลหมอกเหนือสุดแดนสยาม', img: 'https://images.unsplash.com/photo-1528181304800-259b08848526?auto=format&fit=crop&w=800&q=80', badge: '', color: '#0f766e' },
+            { id: 'tn-3', category: 'thai-north', categoryLabel: 'ภาคเหนือของประเทศไทย', country: 'ไทย', name: 'น่าน (Nan)', code: 'NNT', price: 1790, desc: 'วัดภูมินทร์ / บ่อเกลือ หุบเขาสีเขียวและถนนลอยฟ้าเมืองน่าน', img: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=800&q=80', badge: 'สโลว์ไลฟ์', color: '#4d7c0f' },
+            { id: 'tn-4', category: 'thai-north', categoryLabel: 'ภาคเหนือของประเทศไทย', country: 'ไทย', name: 'แม่ฮ่องสอน (Mae Hong Son)', code: 'HGN', price: 2150, desc: 'ปางอุ๋ง / บ้านรักไทย ทะเลสาบกลางหุบเขาและสายหมอกยามเช้า', img: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=800&q=80', badge: 'โรแมนติก', color: '#1e40af' },
+            { id: 'tn-5', category: 'thai-north', categoryLabel: 'ภาคเหนือของประเทศไทย', country: 'ไทย', name: 'ลำปาง (Lampang)', code: 'LPT', price: 1490, desc: 'วัดพระธาตุลำปางหลวง สถาปัตยกรรมไม้ล้านนาโบราณอันทรงคุณค่า', img: 'https://images.unsplash.com/photo-1563492065599-3520f775eeed?auto=format&fit=crop&w=800&q=80', badge: '', color: '#b45309' },
+            { id: 'tn-6', category: 'thai-north', categoryLabel: 'ภาคเหนือของประเทศไทย', country: 'ไทย', name: 'ลำพูน (Lamphun)', code: 'LPN', price: 1550, desc: 'วัดพระธาตุหริภุญชัย เจดีย์ทองคำคู่บ้านคู่เมืองนครหริภุญชัย', img: 'https://images.unsplash.com/photo-1552550049-db097c9480d1?auto=format&fit=crop&w=800&q=80', badge: '', color: '#a16207' },
+            { id: 'tn-7', category: 'thai-north', categoryLabel: 'ภาคเหนือของประเทศไทย', country: 'ไทย', name: 'แพร่ (Phrae)', code: 'PRH', price: 1590, desc: 'แพะเมืองผี / วัดพระธาตุช่อแฮ ภูผาและวัดเก่าแก่กลางหุบเขาเมืองแพร่', img: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80', badge: '', color: '#1e3a8a' },
+            { id: 'tn-8', category: 'thai-north', categoryLabel: 'ภาคเหนือของประเทศไทย', country: 'ไทย', name: 'พะเยา (Phayao)', code: 'PYO', price: 1690, desc: 'กว๊านพะเยา ทะเลสาบน้ำจืดใหญ่ที่สุดในภาคเหนือและทิวเขาดอยหนอก', img: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80', badge: '', color: '#0369a1' },
+            { id: 'tn-9', category: 'thai-north', categoryLabel: 'ภาคเหนือของประเทศไทย', country: 'ไทย', name: 'อุตรดิตถ์ (Uttaradit)', code: 'UTD', price: 1450, desc: 'ภูสอยดาว / เขื่อนสิริกิติ์ ผืนป่าสนสามใบและทะเลสาบเหนือเขื่อน', img: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=800&q=80', badge: '', color: '#15803d' },
+            { id: 'tn-10', category: 'thai-north', categoryLabel: 'ภาคเหนือของประเทศไทย', country: 'ไทย', name: 'ตาก (Tak)', code: 'MAQ', price: 1520, desc: 'น้ำตกทีลอซู น้ำตกหินปูนขนาดใหญ่กลางผืนป่าตะวันตกมรดกโลก', img: 'https://images.unsplash.com/photo-1432405972618-c60b0225b8f9?auto=format&fit=crop&w=800&q=80', badge: '', color: '#047857' },
+
+            // 4. ฮ่องกง (10 ย่าน/เมือง)
+            { id: 'hk-1', category: 'hongkong', categoryLabel: 'ฮ่องกง', country: 'ฮ่องกง', name: 'จิมซาจุ่ย (Tsim Sha Tsui)', code: 'HKG-TST', price: 5400, desc: 'อ่าววิคตอเรีย จุดชมวิวเส้นขอบฟ้าและแสงสีริมอ่าวฮ่องกง', img: 'https://images.unsplash.com/photo-1536599018102-9f803c140fc1?auto=format&fit=crop&w=800&q=80', badge: 'ยอดฮิต', color: '#7e22ce' },
+            { id: 'hk-2', category: 'hongkong', categoryLabel: 'ฮ่องกง', country: 'ฮ่องกง', name: 'มงก๊ก (Mong Kok)', code: 'HKG-MK', price: 5200, desc: 'ย่านช้อปปิ้งนีออน ถนนสายช้อปปิ้งและป้ายไฟอันเป็นเอกลักษณ์ของเกาลูน', img: 'https://images.unsplash.com/photo-1518599807935-37015b9cefcb?auto=format&fit=crop&w=800&q=80', badge: '', color: '#be185d' },
+            { id: 'hk-3', category: 'hongkong', categoryLabel: 'ฮ่องกง', country: 'ฮ่องกง', name: 'เซ็นทรัล (Central)', code: 'HKG-CEN', price: 5600, desc: 'ตึกระฟ้า / พีคแทรม ใจกลางย่านธุรกิจและจุดชมวิวบนยอดเขาวิคตอเรียพีค', img: 'https://images.unsplash.com/photo-1506318137071-a8e063b4bec0?auto=format&fit=crop&w=800&q=80', badge: '', color: '#1d4ed8' },
+            { id: 'hk-4', category: 'hongkong', categoryLabel: 'ฮ่องกง', country: 'ฮ่องกง', name: 'คอสเวย์เบย์ (Causeway Bay)', code: 'HKG-CWB', price: 5500, desc: 'ไทม์สแควร์ ย่านห้างสรรพสินค้าและตึกระฟ้าฝั่งเกาะฮ่องกง', img: 'https://images.unsplash.com/photo-1558642452-9d2a7deb7f62?auto=format&fit=crop&w=800&q=80', badge: '', color: '#6d28d9' },
+            { id: 'hk-5', category: 'hongkong', categoryLabel: 'ฮ่องกง', country: 'ฮ่องกง', name: 'ลันเตา / นองปิง (Lantau)', code: 'HKG-LNT', price: 5700, desc: 'พระใหญ่เทียนถาน กระเช้านองปิงและวิวยอดเขาบนเกาะลันเตา', img: 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=800&q=80', badge: 'สายมู/ครอบครัว', color: '#d97706' },
+            { id: 'hk-6', category: 'hongkong', categoryLabel: 'ฮ่องกง', country: 'ฮ่องกง', name: 'หว่านไจ๋ (Wan Chai)', code: 'HKG-WC', price: 5350, desc: 'ศูนย์ประชุมอ่าววิคตอเรีย อาคารศูนย์ประชุมริมอ่าวและตึกระฟ้าทันสมัย', img: 'https://images.unsplash.com/photo-1516815231560-8f41ec531527?auto=format&fit=crop&w=800&q=80', badge: '', color: '#0369a1' },
+            { id: 'hk-7', category: 'hongkong', categoryLabel: 'ฮ่องกง', country: 'ฮ่องกง', name: 'ซัมซุยโป (Sham Shui Po)', code: 'HKG-SSP', price: 5100, desc: 'ย่านสตรีทมาร์เก็ตเก่าแก่ ตึกรามบ้านช่องสไตล์ฮ่องกงดั้งเดิม', img: 'https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?auto=format&fit=crop&w=800&q=80', badge: 'ย่านคลาสสิก', color: '#c2410c' },
+            { id: 'hk-8', category: 'hongkong', categoryLabel: 'ฮ่องกง', country: 'ฮ่องกง', name: 'จอร์แดน (Jordan)', code: 'HKG-JOR', price: 5250, desc: 'ตลาดกลางคืนเทมเปิลสตรีท ถนนสายโคมไฟและบรรยากาศยามค่ำคืน', img: 'https://images.unsplash.com/photo-1514933651103-005eec06c04b?auto=format&fit=crop&w=800&q=80', badge: '', color: '#b91c1c' },
+            { id: 'hk-9', category: 'hongkong', categoryLabel: 'ฮ่องกง', country: 'ฮ่องกง', name: 'อเบอร์ดีน (Aberdeen)', code: 'HKG-ABD', price: 5450, desc: 'หมู่บ้านชาวประมง ท่าเรืออเบอร์ดีนและทิวทัศน์อ่าวทางใต้ของเกาะฮ่องกง', img: 'https://images.unsplash.com/photo-1505832018823-50331d70d237?auto=format&fit=crop&w=800&q=80', badge: '', color: '#0f766e' },
+            { id: 'hk-10', category: 'hongkong', categoryLabel: 'ฮ่องกง', country: 'ฮ่องกง', name: 'สแตนลีย์ (Stanley)', code: 'HKG-STN', price: 5550, desc: 'ริมทะเลและตลาดสแตนลีย์ อ่าวสแตนลีย์และอาคารเมอร์เรย์เฮาส์ริมทะเล', img: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80', badge: 'ชิลริมทะเล', color: '#0284c7' },
+
+            // 5. ประเทศเกาหลีใต้ (10 เมือง)
+            { id: 'kr-1', category: 'korea', categoryLabel: 'ประเทศเกาหลีใต้', country: 'เกาหลีใต้', name: 'โซล (Seoul)', code: 'ICN', price: 9500, desc: 'พระราชวังเคียงบกกุง / นัมซาน ใจกลางมหานครแห่งวัฒนธรรมและตึกระฟ้า', img: 'https://images.unsplash.com/photo-1538485399081-7191377e8241?auto=format&fit=crop&w=800&q=80', badge: 'ยอดนิยม', color: '#be185d' },
+            { id: 'kr-2', category: 'korea', categoryLabel: 'ประเทศเกาหลีใต้', country: 'เกาหลีใต้', name: 'ปูซาน (Busan)', code: 'PUS', price: 9200, desc: 'หาดแฮอึนแด / หมู่บ้านคัมชอน เมืองท่าชายทะเลและบ้านหลากสีบนเนินเขา', img: 'https://images.unsplash.com/photo-1517154421773-0529f29ea451?auto=format&fit=crop&w=800&q=80', badge: 'ฮิตมาก', color: '#0284c7' },
+            { id: 'kr-3', category: 'korea', categoryLabel: 'ประเทศเกาหลีใต้', country: 'เกาหลีใต้', name: 'เกาะเชจู (Jeju Island)', code: 'CJU', price: 9800, desc: 'ยอดเขาซองซานอิลชุลบง ปล่องภูเขาไฟริมทะเลมรดกโลกแห่งเกาะเชจู', img: 'https://images.unsplash.com/photo-1579169825453-8d4b4653cc2c?auto=format&fit=crop&w=800&q=80', badge: '', color: '#d97706' },
+            { id: 'kr-4', category: 'korea', categoryLabel: 'ประเทศเกาหลีใต้', country: 'เกาหลีใต้', name: 'อินชอน (Incheon)', code: 'ICN-CT', price: 8900, desc: 'ซงโดเซ็นทรัลพาร์ค สวนสาธารณะกลางเมืองสมัยใหม่และตึกระฟ้าริมน้ำ', img: 'https://images.unsplash.com/photo-1546874177-9e664107314e?auto=format&fit=crop&w=800&q=80', badge: '', color: '#4338ca' },
+            { id: 'kr-5', category: 'korea', categoryLabel: 'ประเทศเกาหลีใต้', country: 'เกาหลีใต้', name: 'แทกู (Daegu)', code: 'TAE', price: 8700, desc: 'หอคอย 83 / ภูเขาพัลกงซาน จุดชมวิวเมืองแทกูและทิวเขาพัลกงซาน', img: 'https://images.unsplash.com/photo-1583248369069-9d91f1640fe6?auto=format&fit=crop&w=800&q=80', badge: '', color: '#7e22ce' },
+            { id: 'kr-6', category: 'korea', categoryLabel: 'ประเทศเกาหลีใต้', country: 'เกาหลีใต้', name: 'แทจอน (Daejeon)', code: 'DJN', price: 8600, desc: 'สะพานเอ็กซ์โป สัญลักษณ์เมืองแห่งเทคโนโลยีและแม่น้ำกับชอน', img: 'https://images.unsplash.com/photo-1534274867514-d5b475b925ac?auto=format&fit=crop&w=800&q=80', badge: '', color: '#0f766e' },
+            { id: 'kr-7', category: 'korea', categoryLabel: 'ประเทศเกาหลีใต้', country: 'เกาหลีใต้', name: 'กวางจู (Gwangju)', code: 'KWJ', price: 8800, desc: 'ภูเขามูดึงซาน ยอดเขาเสาหินธรรมชาติและเมืองแห่งศิลปวัฒนธรรม', img: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=800&q=80', badge: '', color: '#be123c' },
+            { id: 'kr-8', category: 'korea', categoryLabel: 'ประเทศเกาหลีใต้', country: 'เกาหลีใต้', name: 'ซูวอน (Suwon)', code: 'SWU', price: 9100, desc: 'ป้อมปราการฮวาซอง กำแพงป้อมปราการโบราณมรดกโลกแห่งราชวงศ์โชซอน', img: 'https://images.unsplash.com/photo-1590523277543-a94d2e4eb00b?auto=format&fit=crop&w=800&q=80', badge: 'มรดกโลก', color: '#b45309' },
+            { id: 'kr-9', category: 'korea', categoryLabel: 'ประเทศเกาหลีใต้', country: 'เกาหลีใต้', name: 'คยองจู (Gyeongju)', code: 'GJU', price: 9300, desc: 'วัดพุลกุกซา / สระอนัปจิ วัดโบราณและพระราชวังสระน้ำอาณาจักรชิลลา', img: 'https://images.unsplash.com/photo-1601621915196-2621bfb0cd6e?auto=format&fit=crop&w=800&q=80', badge: '', color: '#15803d' },
+            { id: 'kr-10', category: 'korea', categoryLabel: 'ประเทศเกาหลีใต้', country: 'เกาหลีใต้', name: 'ชุนชอน (Chuncheon)', code: 'CHN', price: 9400, desc: 'เกาะนามิ ทิวต้นสนเรียงรายสวยงามกลางทะเลสาบชองพยอง', img: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=800&q=80', badge: 'โรแมนติก', color: '#ca8a04' },
+
+            // 6. ประเทศญี่ปุ่น (10 เมือง)
+            { id: 'jp-1', category: 'japan', categoryLabel: 'ประเทศญี่ปุ่น', country: 'ญี่ปุ่น', name: 'โตเกียว (Tokyo)', code: 'NRT', price: 12900, desc: 'วัดอาซากุสะ / โตเกียวทาวเวอร์ มหานครหลวงแห่งญี่ปุ่นและแลนด์มาร์คระดับโลก', img: 'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=800&q=80', badge: 'ยอดนิยม', color: '#be123c' },
+            { id: 'jp-2', category: 'japan', categoryLabel: 'ประเทศญี่ปุ่น', country: 'ญี่ปุ่น', name: 'โอซาก้า (Osaka)', code: 'KIX', price: 12500, desc: 'ปราสาทโอซาก้า / โดทงโบริ ปราสาทโบราณอันยิ่งใหญ่และแสงสีริมคลอง', img: 'https://images.unsplash.com/photo-1590559899731-a382839e5549?auto=format&fit=crop&w=800&q=80', badge: 'ฮิตมาก', color: '#c2410c' },
+            { id: 'jp-3', category: 'japan', categoryLabel: 'ประเทศญี่ปุ่น', country: 'ญี่ปุ่น', name: 'เกียวโต (Kyoto)', code: 'UKY', price: 12800, desc: 'ศาลเจ้าฟูชิมิอินาริ / วัดคินคะคุจิ เสาโทริอิสีแดงและวัดทองคำมรดกโลก', img: 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=800&q=80', badge: 'วัฒนธรรม', color: '#991b1b' },
+            { id: 'jp-4', category: 'japan', categoryLabel: 'ประเทศญี่ปุ่น', country: 'ญี่ปุ่น', name: 'ซัปโปโร (Sapporo)', code: 'CTS', price: 14500, desc: 'คลองโอตารุ / สวนโอโดริ คลองโบราณท่ามกลางหิมะแห่งเกาะฮอกไกโด', img: 'https://images.unsplash.com/photo-1542051841857-5f90071e7989?auto=format&fit=crop&w=800&q=80', badge: 'หิมะ/สกี', color: '#0369a1' },
+            { id: 'jp-5', category: 'japan', categoryLabel: 'ประเทศญี่ปุ่น', country: 'ญี่ปุ่น', name: 'ฟุกุโอกะ (Fukuoka)', code: 'FUK', price: 11200, desc: 'ศาลเจ้าดาไซฟุ / ริมอ่าวฮากาตะ ประตูสู่ภูมิภาคคิวชูและวิวอ่าวสวยงาม', img: 'https://images.unsplash.com/photo-1524413840807-0c3cb6fa808d?auto=format&fit=crop&w=800&q=80', badge: 'บินใกล้สุด', color: '#4338ca' },
+            { id: 'jp-6', category: 'japan', categoryLabel: 'ประเทศญี่ปุ่น', country: 'ญี่ปุ่น', name: 'นาโกย่า (Nagoya)', code: 'NGO', price: 11900, desc: 'ปราสาทนาโกย่า ปราสาทหลังคาปลาชาจิโฮโกะทองคำอันเลื่องชื่อ', img: 'https://images.unsplash.com/photo-1528360983277-13d401cdc186?auto=format&fit=crop&w=800&q=80', badge: '', color: '#b45309' },
+            { id: 'jp-7', category: 'japan', categoryLabel: 'ประเทศญี่ปุ่น', country: 'ญี่ปุ่น', name: 'โยโกฮาม่า (Yokohama)', code: 'YOK', price: 12700, desc: 'มินาโตะมิไร ย่านริมอ่าวสุดโรแมนติกและชิงช้าสวรรค์ Cosmo Clock 21', img: 'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?auto=format&fit=crop&w=800&q=80', badge: '', color: '#1d4ed8' },
+            { id: 'jp-8', category: 'japan', categoryLabel: 'ประเทศญี่ปุ่น', country: 'ญี่ปุ่น', name: 'โอกินาว่า (Okinawa)', code: 'OKA', price: 11800, desc: 'ปราสาทชูริ / ทะเลโอกินาว่า ทะเลสีครามใสและสถาปัตยกรรมอาณาจักรริวกิว', img: 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=800&q=80', badge: 'ทะเลญี่ปุ่น', color: '#0891b2' },
+            { id: 'jp-9', category: 'japan', categoryLabel: 'ประเทศญี่ปุ่น', country: 'ญี่ปุ่น', name: 'นารา (Nara)', code: 'NAR', price: 12400, desc: 'วัดโทไดจิ มหาวิหารไม้ที่ใหญ่ที่สุดในโลกและสถาปัตยกรรมโบราณแห่งนารา', img: 'https://images.unsplash.com/photo-1478436127897-769e1b3f0f36?auto=format&fit=crop&w=800&q=80', badge: '', color: '#15803d' },
+            { id: 'jp-10', category: 'japan', categoryLabel: 'ประเทศญี่ปุ่น', country: 'ญี่ปุ่น', name: 'คานาซาว่า (Kanazawa)', code: 'KMQ', price: 13200, desc: 'สวนเคนโรคุเอ็น 1 ใน 3 สวนภูมิทัศน์ที่งดงามที่สุดในประเทศญี่ปุ่น', img: 'https://images.unsplash.com/photo-1526481280693-3bfa7568e0f3?auto=format&fit=crop&w=800&q=80', badge: '', color: '#a16207' }
+        ];
+
+        // Generate an architectural/scenery SVG Landmark Fallback matching each category & city (zero animals/objects)
+        function getFallbackSVG(dest) {
+            const safeTitle = dest.name.split('(')[0].trim();
+            let landmarkVector = '';
+
+            if (dest.category === 'china') {
+                // Chinese Pagoda / Great Wall Silhouette
+                landmarkVector = `<path d="M220 350 L300 260 L380 310 L470 230 L580 350 Z" fill="rgba(255,255,255,0.08)"/>
+                    <path d="M350 240 L450 240 L435 215 L365 215 Z M365 210 L435 210 L422 188 L378 188 Z" fill="rgba(251,191,36,0.35)"/>`;
+            } else if (dest.category === 'thai-beach') {
+                // Tropical Beach Waves & Sun Silhouette
+                landmarkVector = `<circle cx="400" cy="220" r="55" fill="rgba(251,191,36,0.28)"/>
+                    <path d="M0 320 Q200 280 400 320 T800 320 L800 500 L0 500 Z" fill="rgba(56,189,248,0.22)"/>`;
+            } else if (dest.category === 'thai-north') {
+                // Northern Thai Mountain & Chedi Silhouette
+                landmarkVector = `<path d="M120 370 L320 190 L480 320 L600 210 L740 370 Z" fill="rgba(255,255,255,0.08)"/>
+                    <polygon points="400,165 382,235 418,235" fill="rgba(251,191,36,0.38)"/>`;
+            } else if (dest.category === 'hongkong') {
+                // Hong Kong Victoria Harbour Skyscrapers Silhouette
+                landmarkVector = `<rect x="250" y="180" width="42" height="190" fill="rgba(255,255,255,0.1)"/>
+                    <rect x="310" y="140" width="52" height="230" fill="rgba(251,191,36,0.2)"/>
+                    <rect x="380" y="165" width="48" height="205" fill="rgba(255,255,255,0.12)"/>
+                    <rect x="445" y="195" width="44" height="175" fill="rgba(255,255,255,0.08)"/>`;
+            } else if (dest.category === 'korea') {
+                // Korean Palace Roof (Gyeongbokgung) Silhouette
+                landmarkVector = `<path d="M260 250 Q400 210 540 250 L515 268 Q400 238 285 268 Z" fill="rgba(251,191,36,0.32)"/>
+                    <rect x="305" y="268" width="190" height="75" fill="rgba(255,255,255,0.09)"/>`;
+            } else {
+                // Japan Mt. Fuji & Torii Gate Silhouette
+                landmarkVector = `<path d="M180 360 L360 175 L440 175 L620 360 Z" fill="rgba(255,255,255,0.1)"/>
+                    <path d="M360 175 L440 175 L465 205 L430 198 L400 212 L370 198 L335 205 Z" fill="rgba(255,255,255,0.4)"/>`;
+            }
+
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+                <defs>
+                    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#0f172a"/>
+                        <stop offset="100%" stop-color="${dest.color || '#1e3a8a'}"/>
+                    </linearGradient>
+                </defs>
+                <rect width="800" height="500" fill="url(#g)"/>
+                ${landmarkVector}
+                <text x="50%" y="46%" dominant-baseline="middle" text-anchor="middle" fill="#fbbf24" font-family="sans-serif" font-size="22" font-weight="bold" letter-spacing="3">${dest.country.toUpperCase()} • ${dest.code}</text>
+                <text x="50%" y="56%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="38" font-weight="bold">${safeTitle}</text>
+            </svg>`;
+            return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        }
+
+        // ---------------------------------------------------------------------
+        // 2. STATE MANAGEMENT
+        // ---------------------------------------------------------------------
+        let currentCategory = 'all';
+        let searchQuery = '';
+        let selectedDestination = null;
+        let receipts = JSON.parse(localStorage.getItem('siamvoyage_receipts') || '[]');
+        let gsWebhookUrl = localStorage.getItem('siamvoyage_gs_webhook') || '';
+        let currentActiveReceipt = null;
+        let qrTimerInterval = null;
+
+        // ---------------------------------------------------------------------
+        // 3. INITIALIZATION
+        // ---------------------------------------------------------------------
+        document.addEventListener('DOMContentLoaded', () => {
+            renderCategoryTabs();
+            renderDestinations();
+            updateReceiptBadge();
+            updateWebhookStatusUI();
+            setupDefaultDates();
+            lucide.createIcons();
+        });
+
+        function setupDefaultDates() {
+            const today = new Date();
+            const depart = new Date(today);
+            depart.setDate(today.getDate() + 7);
+            const ret = new Date(today);
+            ret.setDate(today.getDate() + 11);
+
+            const formatDate = (d) => d.toISOString().split('T')[0];
+            const departInput = document.getElementById('depart-date');
+            const returnInput = document.getElementById('return-date');
+            
+            departInput.min = formatDate(today);
+            departInput.value = formatDate(depart);
+            returnInput.min = formatDate(depart);
+            returnInput.value = formatDate(ret);
+
+            departInput.addEventListener('change', () => {
+                returnInput.min = departInput.value;
+                if (returnInput.value < departInput.value) {
+                    returnInput.value = departInput.value;
+                }
+            });
+        }
+
+        // ---------------------------------------------------------------------
+        // 4. CATEGORY TABS & DESTINATION GRID WITH LANDMARK IMAGES
+        // ---------------------------------------------------------------------
+        function renderCategoryTabs() {
+            const container = document.getElementById('category-tabs');
+            container.innerHTML = CATEGORIES.map(cat => {
+                const isActive = currentCategory === cat.id;
+                return `
+                    <button onclick="selectCategory('${cat.id}')" 
+                        class="flex-shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
+                            isActive 
+                            ? 'bg-slate-950 text-amber-300 shadow-md shadow-slate-950/15 border border-amber-500/30' 
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900'
+                        }">
+                        <i data-lucide="${cat.icon}" class="w-4 h-4 ${isActive ? 'text-amber-400' : 'text-slate-400'}"></i>
+                        <span>${cat.name}</span>
+                    </button>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function selectCategory(catId) {
+            currentCategory = catId;
+            renderCategoryTabs();
+            renderDestinations();
+        }
+
+        function handleSearch() {
+            const input = document.getElementById('search-input');
+            const clearBtn = document.getElementById('clear-search-btn');
+            searchQuery = input.value.trim().toLowerCase();
+            clearBtn.classList.toggle('hidden', searchQuery.length === 0);
+            renderDestinations();
+        }
+
+        function clearSearch() {
+            document.getElementById('search-input').value = '';
+            searchQuery = '';
+            document.getElementById('clear-search-btn').classList.add('hidden');
+            renderDestinations();
+        }
+
+        function resetFilters() {
+            currentCategory = 'all';
+            clearSearch();
+            document.getElementById('sort-select').value = 'default';
+            renderCategoryTabs();
+            renderDestinations();
+        }
+
+        function renderDestinations() {
+            const grid = document.getElementById('destinations-grid');
+            const emptyState = document.getElementById('empty-state');
+            const sortType = document.getElementById('sort-select').value;
+
+            let filtered = DESTINATIONS.filter(item => {
+                const matchCat = currentCategory === 'all' || item.category === currentCategory;
+                const matchQuery = !searchQuery || 
+                    item.name.toLowerCase().includes(searchQuery) ||
+                    item.country.toLowerCase().includes(searchQuery) ||
+                    item.categoryLabel.toLowerCase().includes(searchQuery) ||
+                    item.desc.toLowerCase().includes(searchQuery) ||
+                    item.code.toLowerCase().includes(searchQuery);
+                return matchCat && matchQuery;
+            });
+
+            if (sortType === 'price-asc') {
+                filtered.sort((a, b) => a.price - b.price);
+            } else if (sortType === 'price-desc') {
+                filtered.sort((a, b) => b.price - a.price);
+            } else if (sortType === 'name') {
+                filtered.sort((a, b) => a.name.localeCompare(b.name, 'th'));
+            }
+
+            const catObj = CATEGORIES.find(c => c.id === currentCategory);
+            document.getElementById('section-title').textContent = currentCategory === 'all' 
+                ? 'จุดหมายปลายทางทั้งหมด' 
+                : `หมวดหมู่: ${catObj.name}`;
+            document.getElementById('section-subtitle').textContent = `พบ ${filtered.length} จุดหมายปลายทางพร้อมรูปภาพสถานที่จริง`;
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                lucide.createIcons();
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            grid.innerHTML = filtered.map(dest => {
+                const fallbackUrl = getFallbackSVG(dest);
+                return `
+                <article class="group bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col">
+                    <!-- Real Landmark Image Header -->
+                    <div class="relative h-48 bg-slate-900 overflow-hidden">
+                        <img src="${dest.img}" alt="${dest.name}" loading="lazy"
+                            onerror="this.onerror=null; this.src='${fallbackUrl}';"
+                            class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+                        <div class="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/25 to-transparent"></div>
+                        
+                        <!-- Top Badges -->
+                        <div class="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950/75 backdrop-blur-sm text-amber-300 text-xs font-medium border border-amber-400/20">
+                                <i data-lucide="map-pin" class="w-3 h-3"></i>
+                                ${dest.country}
+                            </span>
+                            ${dest.badge ? `
+                                <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-bold shadow">
+                                    ${dest.badge}
+                                </span>
+                            ` : `
+                                <span class="font-mono text-[11px] text-white/90 bg-slate-950/60 backdrop-blur-sm px-2 py-0.5 rounded">${dest.code}</span>
+                            `}
+                        </div>
+
+                        <!-- Bottom Title on Image -->
+                        <div class="absolute bottom-3 left-4 right-4 text-white">
+                            <span class="text-[10px] font-mono text-amber-300/90 block tracking-wider">${dest.code}</span>
+                            <h3 class="text-lg font-bold leading-snug drop-shadow">${dest.name}</h3>
+                        </div>
+                    </div>
+
+                    <!-- Card Body -->
+                    <div class="p-4 sm:p-5 flex-1 flex flex-col justify-between">
+                        <div>
+                            <div class="text-[11px] font-semibold text-blue-900 mb-1">${dest.categoryLabel}</div>
+                            <p class="text-xs sm:text-sm text-slate-600 line-clamp-2 leading-relaxed mb-4">
+                                ${dest.desc}
+                            </p>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-100 flex items-end justify-between gap-2">
+                            <div>
+                                <span class="text-[11px] text-slate-400 block">ราคาเริ่มต้น / เที่ยว</span>
+                                <div class="text-xl font-bold text-slate-900">
+                                    ฿${dest.price.toLocaleString()}
+                                </div>
+                            </div>
+                            <button onclick="openBookingModal('${dest.id}')" 
+                                class="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-blue-950 active:scale-95 text-amber-300 text-xs sm:text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5 border border-amber-500/20">
+                                <span>จองและชำระเงิน</span>
+                                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                </article>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. BOOKING & REALISTIC 3-CHANNEL PAYMENT GATEWAY LOGIC
+        // ---------------------------------------------------------------------
+        function openBookingModal(destId) {
+            selectedDestination = DESTINATIONS.find(d => d.id === destId);
+            if (!selectedDestination) return;
+
+            const modalImg = document.getElementById('modal-dest-img');
+            modalImg.src = selectedDestination.img;
+            modalImg.onerror = () => { modalImg.src = getFallbackSVG(selectedDestination); };
+
+            document.getElementById('modal-category-badge').textContent = selectedDestination.categoryLabel;
+            document.getElementById('modal-code-badge').textContent = selectedDestination.code;
+            document.getElementById('modal-dest-name').textContent = selectedDestination.name;
+            document.getElementById('modal-dest-desc').textContent = selectedDestination.desc;
+
+            // Reset Modal Views
+            document.getElementById('booking-payment-form').classList.remove('hidden');
+            document.getElementById('payment-verify-panel').classList.add('hidden');
+            document.getElementById('payment-success-panel').classList.add('hidden');
+
+            document.getElementById('adult-count').value = 1;
+            document.getElementById('child-count').value = 0;
+            document.getElementById('cabin-class').value = 'Economy';
+            document.querySelector('input[name="tripType"][value="roundtrip"]').checked = true;
+            document.querySelector('input[name="paymentMethod"][value="QR PromptPay"]').checked = true;
+            
+            togglePaymentMethodUI();
+            startPromptPayCountdown();
+            calculateDetailedPrice();
+
+            document.getElementById('booking-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeBookingModal() {
+            if (qrTimerInterval) clearInterval(qrTimerInterval);
+            document.getElementById('booking-modal').classList.add('hidden');
+        }
+
+        function adjustPassenger(type, delta) {
+            const input = document.getElementById(`${type}-count`);
+            let val = parseInt(input.value) + delta;
+            const min = type === 'adult' ? 1 : 0;
+            if (val < min) val = min;
+            if (val > 9) val = 9;
+            input.value = val;
+            calculateDetailedPrice();
+        }
+
+        function startPromptPayCountdown() {
+            if (qrTimerInterval) clearInterval(qrTimerInterval);
+            let secondsLeft = 15 * 60; // 15:00 minutes
+            const display = document.getElementById('qr-countdown');
+            display.textContent = '15:00';
+
+            qrTimerInterval = setInterval(() => {
+                secondsLeft--;
+                if (secondsLeft <= 0) {
+                    clearInterval(qrTimerInterval);
+                    display.textContent = '00:00';
+                    return;
+                }
+                const m = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+                const s = String(secondsLeft % 60).padStart(2, '0');
+                display.textContent = `${m}:${s}`;
+            }, 1000);
+        }
+
+        function togglePaymentMethodUI() {
+            const method = document.querySelector('input[name="paymentMethod"]:checked').value;
+            document.getElementById('panel-promptpay').classList.toggle('hidden', method !== 'QR PromptPay');
+            document.getElementById('panel-card').classList.toggle('hidden', method !== 'บัตรเดบิต / เครดิต');
+            document.getElementById('panel-banking').classList.toggle('hidden', method !== 'Mobile Banking');
+
+            const btnText = document.getElementById('main-pay-btn-text');
+            if (method === 'QR PromptPay') {
+                btnText.textContent = 'จำลองการสแกนจ่ายสำเร็จ (ยืนยันการโอนเงิน)';
+            } else if (method === 'บัตรเดบิต / เครดิต') {
+                btnText.textContent = 'ดำเนินการตัดบัตรเดบิต / เครดิต (3D Secure)';
+            } else {
+                btnText.textContent = 'เปิดแอป Mobile Banking เพื่อยืนยันโอนเงิน';
+            }
+        }
+
+        // Interactive Debit Card Helpers
+        function syncCardHolderPreview() {
+            const payerVal = document.getElementById('payer-name').value.trim();
+            const cardHolderInput = document.getElementById('card-holder-input');
+            if (!cardHolderInput.value && payerVal) {
+                document.getElementById('preview-card-holder').textContent = payerVal.toUpperCase();
+            }
+        }
+
+        function formatCardNumber(input) {
+            let digits = input.value.replace(/\D/g, '').substring(0, 16);
+            let formatted = digits.replace(/(.{4})/g, '$1 ').trim();
+            input.value = formatted;
+
+            document.getElementById('preview-card-number').textContent = formatted || '4532 •••• •••• 8890';
+
+            // Auto-detect Network (VISA / Mastercard / JCB)
+            const badge = document.getElementById('card-network-badge');
+            if (digits.startsWith('5')) {
+                badge.textContent = 'MASTERCARD';
+                badge.className = 'px-2.5 py-1 rounded bg-orange-500/20 text-xs font-extrabold tracking-wider text-amber-300';
+            } else if (digits.startsWith('35')) {
+                badge.textContent = 'JCB';
+                badge.className = 'px-2.5 py-1 rounded bg-emerald-500/20 text-xs font-extrabold tracking-wider text-emerald-300';
+            } else {
+                badge.textContent = 'VISA';
+                badge.className = 'px-2.5 py-1 rounded bg-white/15 text-xs font-extrabold tracking-wider text-amber-300';
+            }
+        }
+
+        function formatCardExpiry(input) {
+            let val = input.value.replace(/\D/g, '').substring(0, 4);
+            if (val.length >= 3) {
+                val = val.substring(0, 2) + '/' + val.substring(2);
+            }
+            input.value = val;
+            document.getElementById('preview-card-expiry').textContent = val || '09/29';
+        }
+
+        function updateCardPreview() {
+            const holder = document.getElementById('card-holder-input').value.trim();
+            document.getElementById('preview-card-holder').textContent = holder ? holder.toUpperCase() : 'THANAKORN W.';
+        }
+
+        function updateMobileBankPreview() {
+            const checked = document.querySelector('input[name="bankChoice"]:checked');
+            const badge = document.getElementById('mb-app-badge');
+            const headerBar = document.getElementById('mb-header-bar');
+            badge.innerHTML = `<i data-lucide="smartphone" class="w-3.5 h-3.5"></i> ${checked.value}`;
+            if (headerBar) {
+                headerBar.style.backgroundColor = checked.dataset.color;
+            }
+            document.getElementById('mb-source-acc').textContent = checked.dataset.acc;
+            lucide.createIcons();
+        }
+
+        function calculateDetailedPrice() {
+            if (!selectedDestination) return null;
+
+            const tripType = document.querySelector('input[name="tripType"]:checked').value;
+            const adults = parseInt(document.getElementById('adult-count').value) || 1;
+            const children = parseInt(document.getElementById('child-count').value) || 0;
+            const cabin = document.getElementById('cabin-class').value;
+            const origin = document.getElementById('origin-select').value;
+            const departDate = document.getElementById('depart-date').value;
+            const returnDate = document.getElementById('return-date').value;
+
+            // Toggle Return Date visibility
+            const returnWrapper = document.getElementById('return-date-wrapper');
+            const returnInput = document.getElementById('return-date');
+            if (tripType === 'oneway') {
+                returnWrapper.classList.add('opacity-40', 'pointer-events-none');
+                returnInput.required = false;
+            } else {
+                returnWrapper.classList.remove('opacity-40', 'pointer-events-none');
+                returnInput.required = true;
+            }
+
+            const tripMultiplier = tripType === 'roundtrip' ? 2 : 1;
+            const cabinMultiplier = cabin === 'Business' ? 1.8 : (cabin === 'First Class' ? 2.6 : 1);
+
+            const adultUnitPrice = Math.round(selectedDestination.price * tripMultiplier * cabinMultiplier);
+            const childUnitPrice = Math.round(adultUnitPrice * 0.75);
+
+            const adultTotal = adultUnitPrice * adults;
+            const childTotal = childUnitPrice * children;
+            const totalPassengers = adults + children;
+            const feePerPerson = selectedDestination.country === 'ไทย' ? 150 : 450;
+            const serviceFee = feePerPerson * totalPassengers * tripMultiplier;
+
+            const subtotal = adultTotal + childTotal + serviceFee;
+            const vatAmount = Math.round(subtotal * 0.07);
+            const grandTotal = subtotal + vatAmount;
+
+            const tripLabel = tripType === 'roundtrip' ? 'ไป-กลับ' : 'เที่ยวเดียว';
+            document.getElementById('summary-route-badge').textContent = `${tripLabel} • ${cabin}`;
+            document.getElementById('calc-adult-label').textContent = `ค่าตั๋วโดยสารผู้ใหญ่ (${adults} ท่าน x ฿${adultUnitPrice.toLocaleString()})`;
+            document.getElementById('calc-adult-amount').textContent = `฿${adultTotal.toLocaleString()}`;
+
+            const childRow = document.getElementById('calc-child-row');
+            if (children > 0) {
+                childRow.classList.remove('hidden');
+                document.getElementById('calc-child-label').textContent = `ค่าตั๋วโดยสารเด็ก (${children} ท่าน x ฿${childUnitPrice.toLocaleString()})`;
+                document.getElementById('calc-child-amount').textContent = `฿${childTotal.toLocaleString()}`;
+            } else {
+                childRow.classList.add('hidden');
+            }
+
+            document.getElementById('calc-fee-amount').textContent = `฿${serviceFee.toLocaleString()}`;
+            document.getElementById('calc-vat-amount').textContent = `฿${vatAmount.toLocaleString()}`;
+            document.getElementById('calc-grand-total').textContent = `฿${grandTotal.toLocaleString()}`;
+
+            // Update PromptPay QR live amount
+            const qrAmountEl = document.getElementById('qr-amount-display');
+            if (qrAmountEl) {
+                qrAmountEl.textContent = `฿${grandTotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`;
+            }
+            const qrBox = document.getElementById('promptpay-qr-box');
+            if (qrBox) {
+                qrBox.innerHTML = generateQRCodeSVG(`${selectedDestination.code}-${grandTotal}`, '#003d6b');
+            }
+            const qrEmvEl = document.getElementById('qr-emv-code');
+            if (qrEmvEl) {
+                qrEmvEl.textContent = `00020101021229370016A000000677...${grandTotal}`;
+            }
+
+            return {
+                tripType, tripLabel, origin, departDate,
+                returnDate: tripType === 'roundtrip' ? returnDate : '-',
+                adults, children, cabin,
+                adultUnitPrice, childUnitPrice,
+                adultTotal, childTotal, serviceFee,
+                subtotal, vatAmount, grandTotal
+            };
+        }
+
+        function handlePaymentSubmit(e) {
+            e.preventDefault();
+            const pricing = calculateDetailedPrice();
+            const rawMethod = document.querySelector('input[name="paymentMethod"]:checked').value;
+
+            // Validate Debit Card if selected
+            if (rawMethod === 'บัตรเดบิต / เครดิต') {
+                const cardNum = document.getElementById('card-number-input').value.replace(/\s/g, '');
+                const cardExp = document.getElementById('card-expiry-input').value.trim();
+                const cardCvv = document.getElementById('card-cvv-input').value.trim();
+                if (cardNum.length < 16 || cardExp.length < 5 || cardCvv.length < 3) {
+                    showToast('กรุณากรอกข้อมูลบัตรเดบิต/เครดิตให้ครบถ้วน (16 หลัก, วันหมดอายุ, CVV)', 'info');
+                    return;
+                }
+
+                // Show Realistic 3D Secure OTP Overlay
+                document.getElementById('booking-payment-form').classList.add('hidden');
+                document.getElementById('payment-verify-panel').classList.remove('hidden');
+                document.getElementById('verify-badge').textContent = '3D SECURE OTP VERIFICATION';
+                document.getElementById('verify-title').textContent = 'ยืนยันรหัสความปลอดภัย 3D Secure OTP';
+                document.getElementById('verify-desc').textContent = `ระบบได้ส่งรหัส OTP 6 หลักไปยังหมายเลข ${document.getElementById('payer-phone').value} (รหัสทดสอบ: 889900)`;
+                document.getElementById('verify-amount').textContent = `฿${pricing.grandTotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`;
+                document.getElementById('verify-code-input').value = '889900';
+                lucide.createIcons();
+                return;
+            }
+
+            // Show Realistic Mobile Banking PIN Overlay
+            if (rawMethod === 'Mobile Banking') {
+                const bank = document.querySelector('input[name="bankChoice"]:checked').value;
+                document.getElementById('booking-payment-form').classList.add('hidden');
+                document.getElementById('payment-verify-panel').classList.remove('hidden');
+                document.getElementById('verify-badge').textContent = bank;
+                document.getElementById('verify-title').textContent = `ยืนยันรหัส PIN 6 หลัก (${bank})`;
+                document.getElementById('verify-desc').textContent = 'กรุณากรอกรหัส PIN 6 หลักของแอปธนาคารเพื่อยืนยันการชำระเงิน (รหัสทดสอบ: 889900)';
+                document.getElementById('verify-amount').textContent = `฿${pricing.grandTotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`;
+                document.getElementById('verify-code-input').value = '889900';
+                lucide.createIcons();
+                return;
+            }
+
+            // Direct finalize for Thai QR PromptPay scan
+            finalizePaymentRecord();
+        }
+
+        function cancelVerification() {
+            document.getElementById('processing-indicator').classList.add('hidden');
+            document.getElementById('verify-actions').classList.remove('hidden');
+            document.getElementById('payment-verify-panel').classList.add('hidden');
+            document.getElementById('booking-payment-form').classList.remove('hidden');
+        }
+
+        function completeVerifiedPayment() {
+            const code = document.getElementById('verify-code-input').value.trim();
+            if (code.length < 6) {
+                showToast('กรุณากรอกรหัสยืนยันให้ครบ 6 หลัก', 'info');
+                return;
+            }
+            // Show realistic payment authorization animation before finalizing receipt
+            document.getElementById('verify-actions').classList.add('hidden');
+            document.getElementById('processing-indicator').classList.remove('hidden');
+            lucide.createIcons();
+
+            setTimeout(() => {
+                document.getElementById('processing-indicator').classList.add('hidden');
+                document.getElementById('verify-actions').classList.remove('hidden');
+                finalizePaymentRecord();
+            }, 900);
+        }
+
+        function finalizePaymentRecord() {
+            if (qrTimerInterval) clearInterval(qrTimerInterval);
+
+            const pricing = calculateDetailedPrice();
+            const payerName = document.getElementById('payer-name').value.trim();
+            const payerPhone = document.getElementById('payer-phone').value.trim();
+            const payerEmail = document.getElementById('payer-email').value.trim();
+            const payerAddress = document.getElementById('payer-address').value.trim() || 'ไม่ได้ระบุที่อยู่';
+            const payerTaxId = document.getElementById('payer-taxid').value.trim() || '-';
+
+            let rawMethod = document.querySelector('input[name="paymentMethod"]:checked').value;
+            let paymentDetail = rawMethod;
+            let transactionId = '';
+
+            if (rawMethod === 'QR PromptPay') {
+                transactionId = `PP-${Date.now().toString().slice(-8)}`;
+                paymentDetail = `Thai QR PromptPay (Ref: ${transactionId})`;
+            } else if (rawMethod === 'บัตรเดบิต / เครดิต') {
+                const rawCard = document.getElementById('card-number-input').value.replace(/\D/g, '');
+                const last4 = rawCard.length >= 4 ? rawCard.slice(-4) : '8890';
+                const net = document.getElementById('card-network-badge').textContent;
+                transactionId = `3DS-${Math.floor(10000000 + Math.random() * 90000000)}`;
+                paymentDetail = `บัตรเดบิต/เครดิต ${net} ลงท้าย •••• ${last4}`;
+            } else {
+                const bank = document.querySelector('input[name="bankChoice"]:checked').value;
+                transactionId = `MBK-${Math.floor(10000000 + Math.random() * 90000000)}`;
+                paymentDetail = `Mobile Banking - ${bank}`;
+            }
+
+            // Generate Official Receipt Number (RCP-20261212-XXXX)
+            const now = new Date();
+            const datePart = now.toISOString().split('T')[0].replace(/-/g, '');
+            const random4 = Math.floor(1000 + Math.random() * 9000);
+            const receiptNo = `RCP-${datePart}-${random4}`;
+            const bookingRef = `BK-${Math.floor(100000 + Math.random() * 900000)}`;
+            const paidDateTime = `${formatThaiDate(now.toISOString().split('T')[0])} เวลา ${now.toTimeString().slice(0, 5)} น.`;
+
+            const receiptRecord = {
+                receiptNo,
+                bookingRef,
+                paidDateTime,
+                paymentMethod: paymentDetail,
+                transactionId,
+                status: 'PAID',
+                syncedToSheets: true,
+                destination: selectedDestination,
+                payer: {
+                    name: payerName,
+                    phone: payerPhone,
+                    email: payerEmail,
+                    address: payerAddress,
+                    taxId: payerTaxId
+                },
+                pricing
+            };
+
+            // Save to localStorage
+            receipts.unshift(receiptRecord);
+            localStorage.setItem('siamvoyage_receipts', JSON.stringify(receipts));
+            updateReceiptBadge();
+            currentActiveReceipt = receiptRecord;
+
+            // Automatically sync to Google Sheets (via Webhook if set, or Live Sync Table)
+            autoSyncToGoogleSheets(receiptRecord);
+
+            // Show Success Panel
+            document.getElementById('booking-payment-form').classList.add('hidden');
+            document.getElementById('payment-verify-panel').classList.add('hidden');
+            document.getElementById('payment-success-panel').classList.remove('hidden');
+
+            document.getElementById('success-receipt-no').textContent = receiptNo;
+            document.getElementById('success-route').textContent = `${pricing.origin.split('(')[0].trim()} → ${selectedDestination.name}`;
+            document.getElementById('success-method').textContent = paymentDetail;
+            document.getElementById('success-tx-id').textContent = transactionId;
+            document.getElementById('success-total').textContent = `฿${pricing.grandTotal.toLocaleString()}`;
+
+            const gsBadge = document.getElementById('success-gs-sync-badge');
+            if (gsBadge) {
+                gsBadge.innerHTML = gsWebhookUrl 
+                    ? `<i data-lucide="sheet" class="w-3.5 h-3.5 text-emerald-600"></i> ส่งเข้า Google Sheets Webhook จริงแล้ว`
+                    : `<i data-lucide="sheet" class="w-3.5 h-3.5 text-emerald-600"></i> บันทึกลงตาราง Google Sheets Preview แล้ว`;
+            }
+
+            lucide.createIcons();
+            showToast(`ชำระเงินสำเร็จ! ออกใบเสร็จ ${receiptNo} และส่งข้อมูลเข้า Google Sheets แล้ว`, 'success');
+        }
+
+        async function autoSyncToGoogleSheets(rec) {
+            if (!rec || !gsWebhookUrl) return;
+            const payload = {
+                receiptNo: rec.receiptNo,
+                bookingRef: rec.bookingRef,
+                paidDateTime: rec.paidDateTime,
+                customerName: rec.payer.name,
+                phone: rec.payer.phone,
+                email: rec.payer.email,
+                taxId: rec.payer.taxId,
+                route: `${rec.pricing.origin} -> ${rec.destination.name}`,
+                travelDates: rec.pricing.returnDate !== '-' ? `${rec.pricing.departDate} to ${rec.pricing.returnDate}` : rec.pricing.departDate,
+                passengers: `ผู้ใหญ่ ${rec.pricing.adults}, เด็ก ${rec.pricing.children}`,
+                cabin: rec.pricing.cabin,
+                paymentMethod: rec.paymentMethod,
+                transactionId: rec.transactionId || '-',
+                subtotal: rec.pricing.subtotal,
+                vatAmount: rec.pricing.vatAmount,
+                grandTotal: rec.pricing.grandTotal
+            };
+            try {
+                await fetch(gsWebhookUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+            } catch (e) {
+                // Silent fallback to local preview table
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 7. OFFICIAL RECEIPT / TAX INVOICE RENDERING
+        // ---------------------------------------------------------------------
+        function openCurrentReceipt() {
+            if (!currentActiveReceipt) return;
+            closeBookingModal();
+            openOfficialReceiptModal(currentActiveReceipt);
+        }
+
+        function openOfficialReceiptModal(rec) {
+            currentActiveReceipt = rec;
+
+            // Customer & Metadata
+            document.getElementById('rec-customer-name').textContent = rec.payer.name;
+            document.getElementById('rec-customer-address').textContent = rec.payer.address;
+            document.getElementById('rec-customer-taxid').textContent = rec.payer.taxId;
+            document.getElementById('rec-customer-contact').textContent = `${rec.payer.phone} / ${rec.payer.email}`;
+
+            document.getElementById('rec-no').textContent = rec.receiptNo;
+            document.getElementById('rec-booking-ref').textContent = rec.bookingRef;
+            document.getElementById('rec-paid-date').textContent = rec.paidDateTime;
+            document.getElementById('rec-payment-method').textContent = rec.paymentMethod;
+            document.getElementById('rec-tx-id').textContent = rec.transactionId || '-';
+
+            // Destination Thumbnail & Route Strip
+            const thumb = document.getElementById('rec-dest-thumb');
+            thumb.src = rec.destination.img;
+            thumb.onerror = () => { thumb.src = getFallbackSVG(rec.destination); };
+
+            document.getElementById('rec-route-summary').textContent = `${rec.pricing.origin} ➔ ${rec.destination.name} (${rec.pricing.tripLabel} • ${rec.pricing.cabin})`;
+            document.getElementById('rec-travel-dates').textContent = rec.pricing.returnDate !== '-'
+                ? `ขาไป: ${formatThaiDate(rec.pricing.departDate)} | ขากลับ: ${formatThaiDate(rec.pricing.returnDate)}`
+                : `ขาไป: ${formatThaiDate(rec.pricing.departDate)} (เที่ยวเดียว)`;
+
+            // Build Line Items
+            const items = [];
+            items.push({
+                desc: `บัตรโดยสารเดินทางสำหรับผู้ใหญ่ เส้นทาง ${rec.destination.name} (${rec.pricing.tripLabel} - ${rec.pricing.cabin})`,
+                qty: `${rec.pricing.adults} ท่าน`,
+                unitPrice: rec.pricing.adultUnitPrice,
+                amount: rec.pricing.adultTotal
+            });
+
+            if (rec.pricing.children > 0) {
+                items.push({
+                    desc: `บัตรโดยสารเดินทางสำหรับเด็ก อายุ 2-11 ปี เส้นทาง ${rec.destination.name} (${rec.pricing.tripLabel} - ${rec.pricing.cabin})`,
+                    qty: `${rec.pricing.children} ท่าน`,
+                    unitPrice: rec.pricing.childUnitPrice,
+                    amount: rec.pricing.childTotal
+                });
+            }
+
+            items.push({
+                desc: `ค่าธรรมเนียมสนามบิน ภาษีน้ำมัน และบริการออกเอกสารการเดินทาง (${rec.pricing.adults + rec.pricing.children} ท่าน)`,
+                qty: `1 รายการ`,
+                unitPrice: rec.pricing.serviceFee,
+                amount: rec.pricing.serviceFee
+            });
+
+            const tbody = document.getElementById('rec-items-tbody');
+            tbody.innerHTML = items.map((item, idx) => `
+                <tr class="hover:bg-slate-50/60">
+                    <td class="py-3 px-3 text-center text-slate-500 font-medium">${idx + 1}</td>
+                    <td class="py-3 px-3 text-slate-800 font-medium">${item.desc}</td>
+                    <td class="py-3 px-3 text-center text-slate-600">${item.qty}</td>
+                    <td class="py-3 px-3 text-right text-slate-600 font-mono">${item.unitPrice.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                    <td class="py-3 px-3 text-right text-slate-900 font-semibold font-mono">${item.amount.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                </tr>
+            `).join('');
+
+            // Financial Totals & Thai Baht Text
+            document.getElementById('rec-subtotal').textContent = rec.pricing.subtotal.toLocaleString('th-TH', { minimumFractionDigits: 2 });
+            document.getElementById('rec-vat').textContent = rec.pricing.vatAmount.toLocaleString('th-TH', { minimumFractionDigits: 2 });
+            document.getElementById('rec-grand-total').textContent = `฿${rec.pricing.grandTotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`;
+            document.getElementById('rec-thai-text').textContent = `(${numberToThaiBaht(rec.pricing.grandTotal)})`;
+            document.getElementById('rec-sign-payer').textContent = rec.payer.name;
+
+            // Render QR Verification SVG
+            document.getElementById('rec-qr-container').innerHTML = generateQRCodeSVG(`${rec.receiptNo}-${rec.pricing.grandTotal}`, '#0f172a');
+
+            document.getElementById('receipt-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeReceiptModal() {
+            document.getElementById('receipt-modal').classList.add('hidden');
+        }
+
+        // ---------------------------------------------------------------------
+        // 8. GOOGLE SHEETS INTEGRATION (WEBHOOK + LIVE TABLE + CSV EXPORT)
+        // ---------------------------------------------------------------------
+        function updateWebhookStatusUI() {
+            const dot = document.getElementById('gs-status-dot');
+            const badge = document.getElementById('webhook-badge-status');
+            const input = document.getElementById('gs-webhook-input');
+            if (input) input.value = gsWebhookUrl;
+
+            if (gsWebhookUrl) {
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+                if (badge) {
+                    badge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white';
+                    badge.textContent = 'เชื่อมต่อ Webhook จริงแล้ว';
+                }
+            } else {
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                if (badge) {
+                    badge.className = 'text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+                    badge.textContent = 'ยังไม่ได้ตั้งค่า URL (ใช้โหมดพรีวิวอัตโนมัติ)';
+                }
+            }
+        }
+
+        function saveGoogleSheetsWebhook() {
+            const val = document.getElementById('gs-webhook-input').value.trim();
+            gsWebhookUrl = val;
+            localStorage.setItem('siamvoyage_gs_webhook', val);
+            updateWebhookStatusUI();
+            showToast(val ? 'บันทึก Google Apps Script Webhook URL สำเร็จ!' : 'ล้าง URL แล้ว (ใช้โหมดพรีวิว)', 'success');
+        }
+
+        function copyAppsScriptCode() {
+            const codeText = document.getElementById('apps-script-code').textContent;
+            const textarea = document.createElement('textarea');
+            textarea.value = codeText;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+            showToast('คัดลอกโค้ด Google Apps Script เรียบร้อยแล้ว!', 'success');
+        }
+
+        async function sendReceiptToGoogleSheets(rec) {
+            if (!rec) return;
+
+            const payload = {
+                receiptNo: rec.receiptNo,
+                bookingRef: rec.bookingRef,
+                paidDateTime: rec.paidDateTime,
+                customerName: rec.payer.name,
+                phone: rec.payer.phone,
+                email: rec.payer.email,
+                taxId: rec.payer.taxId,
+                route: `${rec.pricing.origin} -> ${rec.destination.name}`,
+                travelDates: rec.pricing.returnDate !== '-' ? `${rec.pricing.departDate} to ${rec.pricing.returnDate}` : rec.pricing.departDate,
+                passengers: `ผู้ใหญ่ ${rec.pricing.adults}, เด็ก ${rec.pricing.children}`,
+                cabin: rec.pricing.cabin,
+                paymentMethod: rec.paymentMethod,
+                transactionId: rec.transactionId || '-',
+                subtotal: rec.pricing.subtotal,
+                vatAmount: rec.pricing.vatAmount,
+                grandTotal: rec.pricing.grandTotal
+            };
+
+            if (gsWebhookUrl) {
+                try {
+                    showToast('กำลังส่งข้อมูลไปยัง Google Sheets จริง...', 'info');
+                    await fetch(gsWebhookUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    rec.syncedToSheets = true;
+                    localStorage.setItem('siamvoyage_receipts', JSON.stringify(receipts));
+                    showToast(`ส่งข้อมูลใบเสร็จ ${rec.receiptNo} เข้า Google Sheets จริงสำเร็จ!`, 'success');
+                    openGoogleSheetsModal();
+                } catch (err) {
+                    showToast('เกิดข้อผิดพลาดในการเชื่อมต่อ Webhook กรุณาตรวจสอบ URL', 'info');
+                }
+            } else {
+                // Simulated Live Sync + Open Google Sheets Preview Table
+                rec.syncedToSheets = true;
+                localStorage.setItem('siamvoyage_receipts', JSON.stringify(receipts));
+                showToast(`บันทึกข้อมูล ${rec.receiptNo} ลงตาราง Google Sheets Preview สำเร็จ!`, 'success');
+                openGoogleSheetsModal();
+            }
+        }
+
+        function openGoogleSheetsModal() {
+            updateWebhookStatusUI();
+            renderGoogleSheetsPreviewTable();
+            document.getElementById('google-sheets-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeGoogleSheetsModal() {
+            document.getElementById('google-sheets-modal').classList.add('hidden');
+        }
+
+        function renderGoogleSheetsPreviewTable() {
+            const tbody = document.getElementById('gs-preview-tbody');
+            if (receipts.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">ยังไม่มีรายการชำระเงินในระบบ กรุณาทำรายการจองและชำระเงินก่อน</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = receipts.map(r => `
+                <tr class="hover:bg-emerald-50/40">
+                    <td class="py-2 px-3 border-r border-slate-200 font-mono font-bold text-blue-900">${r.receiptNo}</td>
+                    <td class="py-2 px-3 border-r border-slate-200 text-slate-600">${r.paidDateTime}</td>
+                    <td class="py-2 px-3 border-r border-slate-200 font-medium text-slate-800">${r.payer.name}</td>
+                    <td class="py-2 px-3 border-r border-slate-200 text-slate-700">${r.destination.name}</td>
+                    <td class="py-2 px-3 border-r border-slate-200 text-slate-600">${r.paymentMethod}</td>
+                    <td class="py-2 px-3 border-r border-slate-200 text-right font-bold text-emerald-700">${r.pricing.grandTotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+                    <td class="py-2 px-3 text-center">
+                        ${r.syncedToSheets 
+                            ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-[11px]">✓ Synced</span>`
+                            : `<button onclick="sendReceiptToGoogleSheets(receipts.find(x => x.receiptNo === '${r.receiptNo}'))" class="px-2 py-0.5 rounded bg-blue-100 hover:bg-blue-200 text-blue-800 font-semibold text-[11px]">ส่งเข้าชีต</button>`
+                        }
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function exportToCSV() {
+            if (receipts.length === 0) {
+                showToast('ยังไม่มีข้อมูลใบเสร็จสำหรับดาวน์โหลด', 'info');
+                return;
+            }
+
+            const headers = ['Receipt No', 'Booking Ref', 'Paid DateTime', 'Customer Name', 'Phone', 'Email', 'Tax ID', 'Origin', 'Destination', 'Trip Type', 'Depart Date', 'Return Date', 'Adults', 'Children', 'Cabin', 'Payment Method', 'Transaction ID', 'Subtotal', 'VAT 7%', 'Grand Total'];
+            const rows = receipts.map(r => [
+                r.receiptNo,
+                r.bookingRef,
+                r.paidDateTime,
+                r.payer.name,
+                r.payer.phone,
+                r.payer.email,
+                r.payer.taxId,
+                r.pricing.origin,
+                r.destination.name,
+                r.pricing.tripLabel,
+                r.pricing.departDate,
+                r.pricing.returnDate,
+                r.pricing.adults,
+                r.pricing.children,
+                r.pricing.cabin,
+                r.paymentMethod,
+                r.transactionId || '-',
+                r.pricing.subtotal,
+                r.pricing.vatAmount,
+                r.pricing.grandTotal
+            ].map(val => `"${String(val).replace(/"/g, '""')}"`).join(','));
+
+            const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `SiamVoyage_Receipts_${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('ดาวน์โหลดไฟล์ .CSV สำเร็จ! สามารถนำเข้า Google Sheets ได้ทันที', 'success');
+        }
+
+        // ---------------------------------------------------------------------
+        // 9. MY RECEIPTS HISTORY MODAL
+        // ---------------------------------------------------------------------
+        function updateReceiptBadge() {
+            document.getElementById('receipt-count-badge').textContent = receipts.length;
+        }
+
+        function openMyReceiptsModal() {
+            renderReceiptsHistoryList();
+            document.getElementById('my-receipts-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeMyReceiptsModal() {
+            document.getElementById('my-receipts-modal').classList.add('hidden');
+        }
+
+        function renderReceiptsHistoryList() {
+            const container = document.getElementById('receipts-list-container');
+            const clearBtn = document.getElementById('clear-all-receipts-btn');
+
+            if (receipts.length === 0) {
+                clearBtn.classList.add('hidden');
+                container.innerHTML = `
+                    <div class="text-center py-12">
+                        <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
+                            <i data-lucide="receipt" class="w-8 h-8"></i>
+                        </div>
+                        <h4 class="text-base font-semibold text-slate-700">ยังไม่มีประวัติการจองและใบเสร็จรับเงิน</h4>
+                        <p class="text-sm text-slate-500 mt-1">เมื่อท่านจองตั๋วและชำระเงินสำเร็จ ใบเสร็จจะถูกบันทึกไว้ที่นี่อัตโนมัติ</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            clearBtn.classList.remove('hidden');
+            container.innerHTML = receipts.map((r, index) => `
+                <div class="border border-slate-200 rounded-2xl p-4 hover:border-amber-400 transition-all bg-white shadow-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                        <div class="flex items-center gap-2">
+                            <span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-900 font-mono text-xs font-bold">${r.receiptNo}</span>
+                            <span class="text-xs text-slate-400 font-mono">(${r.bookingRef})</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">ชำระเงินแล้ว / PAID</span>
+                            <button onclick="deleteReceipt(${index})" title="ลบรายการนี้" class="text-slate-400 hover:text-rose-500 p-1 transition-colors">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <img src="${r.destination.img}" alt="${r.destination.name}" onerror="this.onerror=null; this.src='${getFallbackSVG(r.destination)}';" class="w-14 h-14 rounded-xl object-cover border border-slate-200 flex-shrink-0">
+                            <div>
+                                <div class="text-xs text-slate-400">${r.pricing.origin} →</div>
+                                <div class="text-base sm:text-lg font-bold text-slate-900">${r.destination.name}</div>
+                                <div class="text-xs text-slate-500 mt-0.5">
+                                    ชำระเมื่อ: ${r.paidDateTime} • ${r.paymentMethod}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex sm:flex-col items-center sm:items-end justify-between border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100 gap-2">
+                            <div class="text-lg font-bold text-emerald-600">฿${r.pricing.grandTotal.toLocaleString()}</div>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="sendReceiptToGoogleSheets(receipts[${index}])" class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold transition-colors flex items-center gap-1">
+                                    <i data-lucide="sheet" class="w-3.5 h-3.5"></i>
+                                    <span>ส่ง Sheets</span>
+                                </button>
+                                <button onclick="viewSavedReceipt(${index})" class="px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-blue-950 text-amber-300 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm">
+                                    <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                                    <span>ดูใบเสร็จ</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function viewSavedReceipt(index) {
+            const rec = receipts[index];
+            if (!rec) return;
+            closeMyReceiptsModal();
+            openOfficialReceiptModal(rec);
+        }
+
+        function deleteReceipt(index) {
+            receipts.splice(index, 1);
+            localStorage.setItem('siamvoyage_receipts', JSON.stringify(receipts));
+            updateReceiptBadge();
+            renderReceiptsHistoryList();
+            showToast('ลบรายการใบเสร็จเรียบร้อยแล้ว', 'info');
+        }
+
+        function clearAllReceipts() {
+            receipts = [];
+            localStorage.setItem('siamvoyage_receipts', JSON.stringify(receipts));
+            updateReceiptBadge();
+            renderReceiptsHistoryList();
+            showToast('ล้างประวัติใบเสร็จทั้งหมดแล้ว', 'info');
+        }
+
+        // ---------------------------------------------------------------------
+        // 10. UTILITIES: THAI BAHT TEXT, THAI DATE, QR SVG, TOAST
+        // ---------------------------------------------------------------------
+        function numberToThaiBaht(amount) {
+            const num = Math.floor(Number(amount));
+            if (isNaN(num) || num === 0) return 'ศูนย์บาทถ้วน';
+
+            const thaiNumbers = ['ศูนย์', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า'];
+            const thaiPlaces = ['', 'สิบ', 'ร้อย', 'พัน', 'หมื่น', 'แสน', 'ล้าน'];
+
+            function convertBlock(nStr) {
+                let result = '';
+                const len = nStr.length;
+                for (let i = 0; i < len; i++) {
+                    const digit = parseInt(nStr[i], 10);
+                    const pos = len - i - 1;
+                    if (digit !== 0) {
+                        if (pos === 1 && digit === 1) {
+                            result += 'สิบ';
+                        } else if (pos === 1 && digit === 2) {
+                            result += 'ยี่สิบ';
+                        } else if (pos === 0 && digit === 1 && len > 1) {
+                            result += 'เอ็ด';
+                        } else {
+                            result += thaiNumbers[digit] + thaiPlaces[pos];
+                        }
+                    }
+                }
+                return result;
+            }
+
+            const numStr = num.toString();
+            if (numStr.length <= 6) {
+                return convertBlock(numStr) + 'บาทถ้วน';
+            } else {
+                const millionsPart = numStr.slice(0, numStr.length - 6);
+                const remainderPart = numStr.slice(numStr.length - 6);
+                return convertBlock(millionsPart) + 'ล้าน' + convertBlock(remainderPart) + 'บาทถ้วน';
+            }
+        }
+
+        function formatThaiDate(dateStr) {
+            if (!dateStr || dateStr === '-') return '-';
+            const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+            const [y, m, d] = dateStr.split('-');
+            return `${parseInt(d)} ${months[parseInt(m) - 1]} ${parseInt(y) + 543}`;
+        }
+
+        function generateQRCodeSVG(seedText, fillColor = '#0f172a') {
+            let hash = 0;
+            for (let i = 0; i < seedText.length; i++) {
+                hash = ((hash << 5) - hash) + seedText.charCodeAt(i);
+                hash |= 0;
+            }
+            const size = 11;
+            let rects = '';
+            for (let r = 0; r < size; r++) {
+                for (let c = 0; c < size; c++) {
+                    const isCorner = (r < 3 && c < 3) || (r < 3 && c >= size - 3) || (r >= size - 3 && c < 3);
+                    const isCenter = (r >= 4 && r <= 6 && c >= 4 && c <= 6);
+                    if (isCenter) continue;
+                    const bit = isCorner || (((Math.abs(hash) + r * 7 + c * 13) % 3) === 0);
+                    if (bit) {
+                        rects += `<rect x="${c * 10}" y="${r * 10}" width="8.5" height="8.5" rx="1.5" fill="${fillColor}"/>`;
+                    }
+                }
+            }
+            rects += `<rect x="41" y="41" width="28" height="28" rx="5" fill="${fillColor}"/>`;
+            rects += `<text x="55" y="59" font-size="11" fill="white" text-anchor="middle" font-weight="bold" font-family="sans-serif">฿</text>`;
+            return `<svg viewBox="0 0 110 110" class="w-full h-full">${rects}</svg>`;
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bg = type === 'success' ? 'bg-emerald-700 border border-emerald-400/30' : 'bg-slate-900 border border-amber-400/30';
+            const icon = type === 'success' ? 'check-circle-2' : 'info';
+
+            toast.className = `${bg} text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs sm:text-sm font-medium transform transition-all duration-300 translate-x-full opacity-0`;
+            toast.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4 text-amber-300 flex-shrink-0"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-x-full', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-x-full', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3400);
+        }
+    </script>
+</body>
+</html>
